@@ -1,0 +1,15 @@
+export { VERSION } from './core/version';
+export { PulseChart, createChart, type ChartOptions, type HistoryContext } from './chart';
+export { IntegrityLens, type MarketSchedule, type IntegritySnapshot, type IntegrityAnnotation, type CandleProvenance, type ObservationContext } from './analytics/integrity-lens';
+export * from './analytics/range-intelligence';
+export type { InteractionMode, WheelZoom } from './interaction/interaction-controller';
+export { DataSession, type DataSessionOptions, type DataSessionState } from './data/data-session';
+export * from './core/types';
+export * from './core/chart-engine';
+export * from './core/chart-state';
+export * from './core/series-store';
+export * from './core/candle-aggregator';
+export * from './core/timeframe-engine';
+export * from './core/scales';
+export * from './core/viewport';
+export * from './core/event-emitter';

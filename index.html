@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>PulseChart · Canvas preview</title></head>
+<body>
+  <main>
+    <header><div class="brand"><span class="mark" aria-hidden="true">⌁</span> PulseChart</div><span class="badge">Canvas engine preview</span></header>
+    <p class="eyebrow">Built for a clearer view</p>
+    <h1>Every candle. In focus.</h1>
+    <p class="intro">A lightweight financial charting SDK. Move across the chart to inspect candles, prices and time with a precise crosshair.</p>
+    <section class="panel" aria-label="Candlestick chart demonstration">
+      <div class="panel-header"><div class="instrument"><span id="instrument-name">Sample price series</span><small id="interval-label">1min candles · UTC</small></div><span id="fixture-label" class="fixture">Synthetic fixture</span></div>
+      <nav class="chart-controls" aria-label="Chart controls">
+        <div class="button-group" aria-label="Timeframe"><button data-timeframe="1min" aria-pressed="true">1m</button><button data-timeframe="5min" aria-pressed="false">5m</button><button data-timeframe="15min" aria-pressed="false">15m</button><button data-timeframe="1h" aria-pressed="false">1h</button></div>
+        <div class="button-group"><button id="zoom-in" aria-label="Zoom in">+</button><button id="zoom-out" aria-label="Zoom out">−</button><button id="inspect" aria-pressed="false">Inspect</button><button id="range-mode" aria-pressed="false">Range</button><button id="follow">Follow latest</button><button id="connect-live">Connect BTC/USD</button></div>
+      </nav>
+      <div id="chart"></div>
+      <div class="chart-footer"><span class="legend"><i class="swatch"></i> Historical style</span><span class="legend"><i class="swatch outline"></i> Provisional style</span><span id="view-status" role="status">Historical inspection</span><span id="feed-status" role="status">Sample mode</span></div>
+      <section class="range-panel" aria-labelledby="range-title">
+        <div class="integrity-heading"><div><p class="eyebrow">Smart Range Intelligence</p><h2 id="range-title">Measure the move. See the uncertainty.</h2></div><div class="button-group"><button id="analyze-view">Analyze view</button><button id="sample-range">Sample range</button><button id="clear-range" disabled>Clear</button><button id="export-range" disabled>Export JSON</button></div></div>
+        <p id="range-bounds" class="integrity-detail"></p>
+        <div class="range-metrics"><div><span class="metric-label">Endpoint return</span><strong id="range-return">—</strong></div><div><span class="metric-label">Volatility per interval</span><strong id="range-volatility">—</strong></div><div><span class="metric-label">Maximum close drawdown</span><strong id="range-drawdown">—</strong></div></div>
+        <div class="range-stats"><span>Minimum low <b id="range-low">—</b></span><span>Maximum high <b id="range-high">—</b></span><span>Mean close <b id="range-mean">—</b></span></div>
+        <p id="range-samples" class="integrity-detail"></p><p id="range-warnings" class="integrity-detail" role="status"></p><p id="range-comparison" class="range-comparison" role="status"></p>
+        <p class="integrity-detail">Risk uses closed, complete observations. Volatility is the sample standard deviation of consecutive log returns, without annualization. Drawdown uses closing prices. JSON exports retain their original revision.</p>
+      </section>
+      <section class="integrity-panel" aria-labelledby="integrity-title">
+        <div class="integrity-heading"><div><p class="eyebrow">Market Data Integrity Lens</p><h2 id="integrity-title">Know what is behind the chart.</h2></div><span id="integrity-status" class="integrity-badge" role="status"></span></div>
+        <div class="integrity-metrics"><div><span class="metric-label">Observed coverage</span><strong id="observed-coverage">—</strong><small id="coverage-count"></small></div><div><span class="metric-label">Authoritative coverage</span><strong id="authoritative-coverage">—</strong><small>Closed, complete observations</small></div></div>
+        <div class="integrity-actions"><label for="market-schedule">Trading schedule <select id="market-schedule"><option value="continuous">Continuous</option><option value="unknown">Unknown</option></select></label><button id="repair-gap">Repair sample gap</button></div>
+        <p id="coverage-window" class="integrity-detail"></p><p id="integrity-sources" class="integrity-detail"></p><p id="integrity-warnings" class="integrity-detail" role="status"></p><ul id="integrity-gaps" aria-label="Integrity annotations"></ul>
+        <p class="integrity-detail">Coverage measures the presence of interval records, not proof of delivered trades. Amber bands are suspected or unexplained intervals. Green markers indicate records that arrived after a gap was detected.</p>
+      </section>
+    </section>
+    <p class="note">Drag to pan. Control or Command + wheel to zoom. On touch, drag horizontally or pinch. Use Inspect to examine candles. The initial fixture is synthetic and deliberately omits two minute records to demonstrate repair. Connect BTC/USD uses your local gateway for market data.</p>
+  </main>
+  <script type="module" src="/demo/main.ts"></script>
+</body>
+</html>

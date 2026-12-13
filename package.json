@@ -1,0 +1,48 @@
+{
+    "name": "pulsechart",
+    "version": "0.1.0",
+    "description": "Portable financial charting SDK",
+    "scripts": {
+        "dev": "vite",
+        "typecheck": "tsc --noEmit && tsc -p tsconfig.core.json && tsc -p tsconfig.analytics.json",
+        "test": "vitest run",
+        "build": "npm run typecheck && npm run build:sdk && npm run build:demo && npm run build:examples",
+        "build:demo": "vite build",
+        "build:sdk": "vite build --config vite.lib.config.ts && vite build --config vite.iife.config.ts && tsc -p tsconfig.sdk.json && node scripts/finalize-declarations.mjs",
+        "build:examples": "tsc -p tsconfig.examples.json && vite build --config vite.examples.config.ts && node scripts/copy-examples.mjs",
+        "prepack": "npm run build:sdk && npm run build:examples",
+        "verify:package": "npm run build:sdk && npm run build:examples && node scripts/verify-package.mjs",
+        "check:api": "node scripts/check-api.mjs",
+        "test:browser": "npm run build:sdk && npm run build:examples && playwright test",
+        "build:gateway": "vite build --ssr server/main.ts --outDir dist/server",
+        "gateway": "npm run build:gateway && node dist/server/main.js",
+        "verify:integration": "npm run build:gateway && node scripts/verify-integration.mjs",
+        "verify:integrity": "npm run build:gateway && node scripts/verify-integrity.mjs"
+    },
+    "main": "./dist/sdk/index.js",
+    "module": "./dist/sdk/index.js",
+    "types": "./dist/sdk/types/index.d.ts",
+    "exports": {
+        ".": { "types": "./dist/sdk/types/index.d.ts", "import": "./dist/sdk/index.js", "default": "./dist/sdk/index.js" },
+        "./core": { "types": "./dist/sdk/types/core/index.d.ts", "import": "./dist/sdk/core.js", "default": "./dist/sdk/core.js" },
+        "./analytics": { "types": "./dist/sdk/types/analytics/index.d.ts", "import": "./dist/sdk/analytics.js", "default": "./dist/sdk/analytics.js" },
+        "./data": { "types": "./dist/sdk/types/data/index.d.ts", "import": "./dist/sdk/data.js", "default": "./dist/sdk/data.js" },
+        "./iife": "./dist/sdk/pulsechart.iife.js",
+        "./package.json": "./package.json"
+    },
+    "sideEffects": ["./dist/sdk/pulsechart.iife.js"],
+    "files": ["dist/sdk", "dist/examples", "examples", "README.md", "README.hackathon.md", "docs/SDK.md", "docs/CORE.md", "docs/INTEGRITY.md", "docs/INTERACTIONS.md", "docs/RENDERING.md", "docs/DATA_INTEGRATION.md", "docs/RANGE_INTELLIGENCE.md"],
+    "keywords": ["financial-charts", "canvas", "typescript", "realtime"],
+    "author": "",
+    "type": "module",
+    "devDependencies": {
+        "@playwright/test": "^1.66.0",
+        "@types/node": "^26.6.12",
+        "@types/ws": "^8.18.2",
+        "typescript": "^7.0.2",
+        "vite": "^8.4.2",
+        "vitest": "^5.1.2",
+        "ws": "^8.23.2"
+    },
+    "private": true
+}

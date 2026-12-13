@@ -1,0 +1,25 @@
+# Portable core contract
+
+All time values are safe integer Unix milliseconds. Supported intervals are 1min, 5min, 15min and 1h with UTC epoch origin. Candle slots and visible time windows are half-open. A candle is selected by its start timestamp. Missing slots remain absent. No calendar or session inference occurs.
+
+ChartEngine owns ChartState, SeriesStore, CandleAggregator, ViewportManager and an EventEmitter. No core module imports outside the core. All modules use ES language features only. Port maps, arrays, binary search and numeric formulas directly to Dart. Host code supplies layout units and normalized events, performs network IO and converts device coordinates. The demo continues importing through the public entry.
+
+## Operations
+
+Construct `new ChartEngine(symbol, timeframe, options)`. Options set bar capacity, correction bucket count, per-bucket tick capacity and price padding. `loadHistory` explicitly replaces the series and resets retained tick evidence. `reconcile` merges authoritative closed historical buckets without discarding unrelated newer provisional candles. Both reject duplicate, unaligned or invalid bars before changing state. Historical bars must have source history and provisional false. A later authoritative response wins on the same bucket. Network request freshness belongs to the adapter.
+
+`push` returns updated, duplicate, ambiguous or reconcile. Accepted ticks are ordered by timestamp, then provider sequence. Exact retained replays are ignored. Different same-time events need distinct reliable sequences. Without that information, the first accepted evidence remains and the new conflicting event is rejected as ambiguous. This policy is deterministic for a supplied event sequence, but cannot recover an unknown exchange order. Callers must honor the result and needsReconciliation event, rather than interpret the existing candle as repaired. Reused conflicting event IDs across retained buckets also report ambiguity. Phase 5 adds seedProvisional for forming REST snapshots. An observedAt cutoff protects the snapshot close from older ticks, while later retained ticks can update it. Seeded candles remain incomplete and provisional until authoritative reconciliation.
+
+Correction evidence expires by elapsed bucket distance from the newest accepted bucket. Once per-bucket tick capacity is reached, further ticks request reconciliation. Duplicate detection outside retained evidence is unavailable. Live ticks never overwrite authoritative historical candles. Live-derived candles remain provisional even after later slots arrive, until authoritative history replaces them. Price ticks do not infer volume. No synthetic bars are created.
+
+`setViewport` and `pan` enter historical inspection. `zoom` takes a logical X coordinate and a span multiplier, with values below one zooming in. `resize` preserves time bounds. `followLive(true)` aligns the right edge to the last candle's exclusive end. Time domains use elapsed time, including gaps. Capacity eviction clamps an expired historical anchor to the first retained bar and emits anchorEvicted without re-enabling follow mode. Price domains auto-scale only visible bars. Empty or numerically unrepresentable price domains are null. Zero-size mapping returns null. Padding is a fraction of the visible span, with a minimum expansion for flat prices.
+
+`state` and `visible` expose frozen copies or frozen records. Raw storage stays in private instance fields. SeriesStore uses binary search for lookup and O(log n + k) visible retrieval. Replacement of an existing bucket is O(log n). Insertion into the sorted array and eviction are O(n). These operations are bounded by capacity. Engine update scaling examines only the visible slice. Tick evidence uses bounded arrays per correction bucket. Identity collision checks scan retained evidence when an ID is supplied.
+
+TimeframeEngine aggregates explicit lower-interval bars into coarser buckets. Missing constituents mark incomplete and never create empty output buckets. Unknown volume remains unknown. It rejects attempts to derive finer history. Engine reset clears series when changing symbol or timeframe. Host code reloads the correct resolution or uses the standalone aggregation operation.
+
+## Ownership and notifications
+
+Subscriptions return idempotent unsubscribe functions. Dispatch follows registration order. Unsubscribed listeners are skipped immediately, listeners added during delivery wait until the next dispatch, and thrown listener errors are collected by EventEmitter without preventing other callbacks. ChartEngine commits state before dispatch and isolates listener failures. Reentrant engine mutation is rejected. Reading state during delivery is allowed. Destroy during delivery stops later listeners.
+
+`destroy` is idempotent and clears candles, retained ticks and listeners. Later mutations and subscriptions throw. Read-only state remains available with size zero and visible returns an empty array. The core owns no timers, sockets, frames or browser resources. Future rendering and adapters must dispose of their own resources through the SDK lifecycle.

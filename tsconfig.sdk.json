@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "noEmit": false, "declaration": true, "emitDeclarationOnly": true, "declarationMap": false, "rootDir": "src", "outDir": "dist/sdk/types", "types": [] },
+  "include": ["src"]
+}

@@ -1,0 +1,16 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PulseChart IIFE multiple-instance example</title><link rel="stylesheet" href="./style.css"></head><body>
+<h1>IIFE with multiple instances</h1><p>The classic script exposes the public PulseChart API. Series and instance state stay inside each chart. All observations are synthetic.</p><div class="columns"><div id="first" class="chart"></div><div id="second" class="chart"></div></div><button id="update-second">Update second chart</button><button id="destroy-first">Destroy first chart</button><button id="destroy-all">Destroy all</button><p id="result" role="status">Two independent charts ready.</p>
+<script src="../sdk/pulsechart.iife.js"></script><script>
+(() => {
+  const first = PulseChart.createChart(document.querySelector('#first'), { symbol: 'SYNTHETIC-A' });
+  const second = PulseChart.createChart(document.querySelector('#second'), { symbol: 'SYNTHETIC-B' });
+  const bars = [10, 12, 11].map((close, index) => ({ time: index * 60000, open: close, high: close + 1, low: close - 1, close, source: 'history', provisional: false }));
+  first.loadHistory(bars, { provider: 'synthetic' }); second.loadHistory(bars.map(bar => ({ ...bar, open: bar.open * 2, high: bar.high * 2, low: bar.low * 2, close: bar.close * 2 })), { provider: 'synthetic' });
+  let eventTime = 180001;
+  document.querySelector('#update-second').addEventListener('click', () => { second.push({ time: eventTime++, price: 25 }, { provider: 'synthetic' }); document.querySelector('#result').textContent = 'Second chart updated independently.'; });
+  document.querySelector('#destroy-first').addEventListener('click', () => { first.destroy(); document.querySelector('#result').textContent = 'First chart destroyed. Second chart remains active.'; }, { once: true });
+  const destroy = () => { first.destroy(); second.destroy(); document.querySelector('#update-second').disabled = true; };
+  document.querySelector('#destroy-all').addEventListener('click', () => { destroy(); document.querySelector('#result').textContent = 'All charts destroyed.'; }, { once: true });
+  window.addEventListener('pagehide', destroy, { once: true });
+})();
+</script></body></html>

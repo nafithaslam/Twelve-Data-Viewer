@@ -1,0 +1,11 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PulseChart vanilla HTML example</title><link rel="stylesheet" href="./style.css"></head><body>
+<h1>Vanilla HTML with ES modules</h1><p>A native module import loads the distributed SDK. This page needs no frontend framework or application bundler. Observations are synthetic.</p><div id="chart" class="chart"></div><button id="destroy">Destroy chart</button><p id="result" role="status"></p>
+<script type="module">
+import { createChart } from '../sdk/index.js';
+const chart = createChart(document.querySelector('#chart'), { symbol: 'SYNTHETIC-ESM', schedule: { kind: 'continuous' } });
+const bars = [100, 80, 110].map((close, index) => ({ time: index * 60000, open: close, high: close + 2, low: close - 2, close, source: 'history', provisional: false }));
+chart.loadHistory(bars, { provider: 'synthetic' }); chart.setViewport({ from: 0, to: 180000 }); chart.selectRange({ from: 0, to: 180000 });
+document.querySelector('#result').textContent = `ES module SDK ready. Drawdown ${(chart.rangeAnalysis().metrics.maximumDrawdown.value * 100).toFixed(1)}%.`;
+document.querySelector('#destroy').addEventListener('click', () => { chart.destroy(); document.querySelector('#result').textContent = 'Chart destroyed.'; }, { once: true });
+window.addEventListener('pagehide', () => chart.destroy(), { once: true });
+</script></body></html>

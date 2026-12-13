@@ -1,0 +1,87 @@
+{
+    "checkedAt":  "2026-12-13T12:49:13.5230649Z",
+    "scope":  "Final Phase 8 validation; Phase 9 unstarted",
+    "unitTests":  {
+                      "files":  12,
+                      "failed":  0,
+                      "passed":  198
+                  },
+    "browserChecks":  {
+                          "engines":  [
+                                          "Chromium desktop",
+                                          "Chromium mobile DPR 2 emulation"
+                                      ],
+                          "failed":  0,
+                          "passed":  46
+                      },
+    "commands":  [
+                     {
+                         "value":  [
+                                       {
+                                           "command":  "npm run test",
+                                           "exitCode":  0,
+                                           "log":  "artifacts/phase8-final/test.log"
+                                       },
+                                       {
+                                           "command":  "npm run typecheck",
+                                           "exitCode":  0,
+                                           "log":  "artifacts/phase8-final/typecheck.log"
+                                       },
+                                       {
+                                           "command":  "npm run build",
+                                           "exitCode":  0,
+                                           "log":  "artifacts/phase8-final/build.log"
+                                       },
+                                       {
+                                           "command":  "npm run test:browser",
+                                           "exitCode":  0,
+                                           "log":  "artifacts/phase8-final/test-browser.log"
+                                       },
+                                       {
+                                           "command":  "npm run verify:package",
+                                           "exitCode":  0,
+                                           "log":  "artifacts/phase8-final/verify-package.log"
+                                       },
+                                       {
+                                           "command":  "npm run check:api",
+                                           "exitCode":  0,
+                                           "log":  "artifacts/phase8-final/check-api.log"
+                                       },
+                                       {
+                                           "command":  "npm run verify:integration",
+                                           "exitCode":  0,
+                                           "log":  "artifacts/phase8-final/verify-integration.log"
+                                       },
+                                       {
+                                           "command":  "npm run verify:integrity",
+                                           "exitCode":  0,
+                                           "log":  "artifacts/phase8-final/verify-integrity.log"
+                                       }
+                                   ],
+                         "Count":  8
+                     }
+                 ],
+    "productionBrowser":  {
+                              "exitCode":  0,
+                              "pageErrors":  0,
+                              "livePriceReceived":  true,
+                              "directProviderRequests":  0
+                          },
+    "finalPackageVerificationExitCode":  0,
+    "packageEvidence":  "PHASE_8_PACKAGE_VERIFICATION.json",
+    "tarballSHA256":  "5C8C73F807B9BC6A14209989E0CD2C2C2A8363F4745D87D7B435AA141261225B",
+    "fixedDefects":  [
+                         "Invalid JavaScript candle completeness flags accepted",
+                         "Invalid wheelZoom accepted",
+                         "Invalid reset disconnected active session",
+                         "HistoryContext missing from root type exports"
+                     ],
+    "limitations":  [
+                        "No sustained performance or long-duration leak validation",
+                        "No non-Chromium or physical-device validation",
+                        "Package private and unpublished; no CommonJS",
+                        "No actual provider outage induced",
+                        "Project files remain uncommitted; no external transfer performed"
+                    ],
+    "acceptance":  "Phase 8 passed"
+}

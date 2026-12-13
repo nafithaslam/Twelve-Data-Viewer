@@ -1,0 +1,9 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Embedded PulseChart</title><style>html,body{height:100%;margin:0;background:#0d1624}#chart{height:100%;width:100%}</style></head><body><div id="chart"></div><script src="../sdk/pulsechart.iife.js"></script><script>
+(() => {
+  const chart = PulseChart.createChart(document.querySelector('#chart'), { symbol: 'SYNTHETIC-EMBED' });
+  chart.loadHistory([100, 102, 99, 104].map((close, index) => ({ time: index * 60000, open: close, high: close + 1, low: close - 1, close, source: 'history', provisional: false })), { provider: 'synthetic' });
+  const destroy = () => { window.removeEventListener('message', onMessage); chart.destroy(); };
+  const onMessage = event => { if (event.origin === location.origin && event.source === parent && event.data?.type === 'pulsechart-example-destroy') destroy(); };
+  window.addEventListener('message', onMessage); window.addEventListener('pagehide', destroy, { once: true });
+})();
+</script></body></html>

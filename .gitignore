@@ -1,0 +1,11 @@
+node_modules/
+dist/
+coverage/
+.env*
+!.env.example
+ai-transcripts/
+*.zip
+*.log
+test-results/
+playwright-report/
+artifacts/

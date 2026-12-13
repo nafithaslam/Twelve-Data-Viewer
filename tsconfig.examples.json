@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "types": [], "paths": { "pulsechart": ["./dist/sdk/types/index.d.ts"] } },
+  "include": ["examples/**/*.ts"]
+}

@@ -1,0 +1,14 @@
+{
+  "checkedAt": "2026-12-13T12:47:44.140Z",
+  "symbol": "BTC/USD",
+  "timeframe": "1min",
+  "requestedWindow": {
+    "from": 1797165780000,
+    "to": 1797165840000
+  },
+  "initialClosedBars": 5,
+  "returnedClosedBars": 1,
+  "exactTimestampMatched": true,
+  "windowLimited": false,
+  "note": "Verified a targeted request for an existing closed slot. No provider outage was induced."
+}
