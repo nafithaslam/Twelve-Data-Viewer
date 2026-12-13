@@ -1,7 +1,7 @@
 import { ChartEngine } from './core/chart-engine';
 import type { CoreConfig } from './core/chart-state';
 import { timestamp, type Candle, type PriceEvent, type Range, type Timeframe } from './core/types';
-import { CanvasRenderer } from './rendering/canvas-renderer';
+import { CanvasRenderer, type InspectEvent, type RenderDiagnostics } from './rendering/canvas-renderer';
 import { InteractionController, type InteractionMode, type InteractionOptions } from './interaction/interaction-controller';
 import type { EngineChange } from './core/chart-engine';
 import { DataSession, type DataSessionOptions } from './data/data-session';
@@ -10,8 +10,10 @@ import { EventEmitter } from './core/event-emitter';
 import { TimeframeEngine } from './core/timeframe-engine';
 import type { HistoryBatch, HistoryRequest } from './data/contracts';
 import { RangeIntelligence, snapRangeSelection } from './analytics/range-intelligence';
+import { buildAgentSnapshot, type AgentChartSnapshot } from './analytics/agent-context';
 
-export interface ChartOptions extends Partial<CoreConfig>, InteractionOptions { readonly symbol: string; readonly timeframe?: Timeframe; readonly schedule?: MarketSchedule }
+export type InspectedCandle = InspectEvent;
+export interface ChartOptions extends Partial<CoreConfig>, InteractionOptions { readonly symbol: string; readonly timeframe?: Timeframe; readonly schedule?: MarketSchedule; readonly diagnostics?: boolean }
 export interface HistoryContext { readonly provider?: string; readonly observedAt?: number }
 /** Browser SDK owner. Core-only consumers can use ChartEngine independently. */
 export class PulseChart {
@@ -25,11 +27,23 @@ export class PulseChart {
   #destroyed = false;
   #ranges = new RangeIntelligence();
   #rangeEvents = new EventEmitter<void>();
+  #inspectEvents = new EventEmitter<InspectedCandle>();
+  #inspected: InspectedCandle | null = null;
   constructor(container: HTMLElement, options: ChartOptions) {
-    const { symbol, timeframe = '1min', wheelZoom, schedule, ...config } = options;
+    const { symbol, timeframe = '1min', wheelZoom, schedule, diagnostics, ...config } = options;
     this.#engine = new ChartEngine(symbol, timeframe, config);
     this.#lens = new IntegrityLens(config.capacity); if (schedule) this.#lens.setSchedule(schedule);
-    try { this.#renderer = new CanvasRenderer(container, this.#engine, { integrity: () => this.integrity(), selection: () => this.#ranges.selection() }); }
+    try {
+      this.#renderer = new CanvasRenderer(container, this.#engine, {
+        ...(diagnostics === undefined ? {} : { diagnostics }),
+        integrity: () => this.integrity(),
+        selection: () => this.#ranges.selection(),
+        onInspect: event => {
+          this.#inspected = event.candle || event.annotation ? event : null;
+          if (!this.#destroyed) this.#inspectEvents.emit(event);
+        },
+      });
+    }
     catch (error) { this.#engine.destroy(); throw error; }
     try { this.#interaction = new InteractionController(this.#engine, this.#renderer, wheelZoom === undefined ? {} : { wheelZoom }, bounds => { if (!bounds || !this.selectRange(bounds)) this.clearRange(); }); }
     catch (error) { this.#renderer.destroy(); this.#engine.destroy(); throw error; }
@@ -102,6 +116,50 @@ export class PulseChart {
     const gap = bounds ?? this.integrity().annotations.find(item => item.kind === 'suspected-gap' || item.kind === 'unexplained-interval');
     if (gap) await this.#session.recoverRange(gap);
   }
+  inspected(): InspectedCandle | null { return this.#inspected; }
+  subscribeInspect(listener: (event: InspectedCandle) => void): () => void { return this.#inspectEvents.subscribe(listener); }
+  inspectAt(time: number | null): void {
+    if (this.#destroyed) throw new Error('Chart destroyed');
+    if (time !== null) timestamp(time);
+    this.#renderer.setCrosshairAtTime(time);
+  }
+  stepInspection(direction: -1 | 1): InspectedCandle | null {
+    if (this.#destroyed) throw new Error('Chart destroyed');
+    const bars = this.#engine.visible();
+    if (bars.length === 0) { this.inspectAt(null); return null; }
+    const current = this.#inspected?.candle?.time;
+    let index = current === undefined ? (direction > 0 ? 0 : bars.length - 1) : bars.findIndex(b => b.time === current) + direction;
+    if (index < 0) index = 0;
+    if (index >= bars.length) index = bars.length - 1;
+    const candle = bars[index]!;
+    this.inspectAt(candle.time);
+    const snapshot = this.integrity();
+    const provenance = this.#lens.provenanceAt(candle.time);
+    const event: InspectedCandle = Object.freeze({ candle, provenance, annotation: snapshot.annotations.find(a => candle.time >= a.from && candle.time < a.to && a.kind !== 'recovered') ?? null, at: candle.time });
+    this.#inspected = event;
+    this.#inspectEvents.emit(event);
+    return event;
+  }
+  diagnostics(): RenderDiagnostics { return this.#renderer.diagnostics(); }
+  setDiagnostics(enabled: boolean): void { if (this.#destroyed) throw new Error('Chart destroyed'); this.#renderer.setDiagnostics(enabled); }
+  subscribeDiagnostics(listener: (stats: RenderDiagnostics) => void): () => void { return this.#renderer.subscribeDiagnostics(listener); }
+  agentSnapshot(options: { readonly asOf?: number } = {}): AgentChartSnapshot {
+    const asOf = options.asOf ?? Date.now();
+    timestamp(asOf);
+    const state = this.state();
+    return buildAgentSnapshot({
+      symbol: state.symbol,
+      timeframe: state.timeframe,
+      size: state.size,
+      retainedBounds: this.#engine.seriesBounds(),
+      viewport: state.viewport,
+      visibleBars: this.#engine.visible(),
+      integrity: this.integrity({ asOf }),
+      range: this.rangeAnalysis({ asOf }),
+      asOf,
+    });
+  }
+  exportAgentJSON(options: { readonly asOf?: number } = {}): string { return JSON.stringify(this.agentSnapshot(options), null, 2); }
   zoom(factor: number): void { this.#interaction.zoom(factor); }
   pan(milliseconds: number): void { this.#engine.pan(milliseconds); }
   followLive(enabled = true): void { this.#engine.followLive(enabled); }
@@ -109,6 +167,6 @@ export class PulseChart {
   subscribe(listener: (event: Readonly<EngineChange>) => void): () => void { return this.#engine.subscribe(listener); }
   state() { return this.#engine.state(); }
   resize(width: number, height: number, pixelRatio?: number): void { this.#renderer.resize(width, height, pixelRatio); }
-  destroy(): void { if (this.#destroyed) return; this.#destroyed = true; this.#session?.destroy(); this.#session = null; this.#unsubscribeIntegrity(); this.#integrityEvents.destroy(); this.#rangeEvents.destroy(); this.#ranges.destroy(); this.#lens.destroy(); this.#interaction.destroy(); this.#renderer.destroy(); this.#engine.destroy(); }
+  destroy(): void { if (this.#destroyed) return; this.#destroyed = true; this.#session?.destroy(); this.#session = null; this.#unsubscribeIntegrity(); this.#integrityEvents.destroy(); this.#rangeEvents.destroy(); this.#inspectEvents.destroy(); this.#inspected = null; this.#ranges.destroy(); this.#lens.destroy(); this.#interaction.destroy(); this.#renderer.destroy(); this.#engine.destroy(); }
 }
 export function createChart(container: HTMLElement, options: ChartOptions): PulseChart { return new PulseChart(container, options); }

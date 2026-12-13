@@ -84,4 +84,12 @@ describe('Canvas painting', () => {
     paintOverlay(ctx, chartLayout(800, 400), { ...snapshot, bars: [], price: null, integrity }, { x: 200, y: 150 }, 1);
     expect(calls.some(call => call.name === 'fillText' && String(call.args[0]).startsWith('Suspected gap'))).toBe(true);
   });
+  it('coalesces ultra-dense zoomed-out candles per device pixel without losing bar counts', () => {
+    const dense = Array.from({ length: 2000 }, (_, i) => ({ time: i * 60000, open: 100 + (i % 5), high: 106, low: 98, close: 101 + (i % 4), provisional: false, source: 'history' as const }));
+    const { ctx, calls } = context();
+    const drawn = paintBase(ctx, chartLayout(800, 400), { ...snapshot, bars: dense, time: { from: 0, to: 2000 * 60000 }, price: { from: 95, to: 110 } }, 1);
+    expect(drawn).toBe(2000);
+    const rects = calls.filter(c => c.name === 'fillRect').length;
+    expect(rects).toBeLessThan(800);
+  });
 });

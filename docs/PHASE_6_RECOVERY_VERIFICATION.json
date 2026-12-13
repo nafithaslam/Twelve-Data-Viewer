@@ -1,10 +1,10 @@
 {
-  "checkedAt": "2026-12-13T12:47:44.140Z",
+  "checkedAt": "2026-12-13T13:33:28.242Z",
   "symbol": "BTC/USD",
   "timeframe": "1min",
   "requestedWindow": {
-    "from": 1797165780000,
-    "to": 1797165840000
+    "from": 1797168540000,
+    "to": 1797168600000
   },
   "initialClosedBars": 5,
   "returnedClosedBars": 1,

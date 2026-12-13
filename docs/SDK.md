@@ -70,6 +70,9 @@ For a classic script, load sdk/pulsechart.iife.js and call PulseChart.createChar
 | selectedRange(), rangeAnalysis(options?) | Reads fixed selected bounds and a quality-aware statistical summary. |
 | subscribeRange(listener), clearRange() | Observes or clears selection/analysis. |
 | exportRangeJSON(options?) | Returns a versioned immutable-in-time JSON string. Requires a selection. |
+| inspected(), inspectAt(time), stepInspection(dir), subscribeInspect(listener) | Reads, moves, steps (-1/1), or observes per-candle/annotation provenance inspection. |
+| diagnostics(), setDiagnostics(enabled), subscribeDiagnostics(listener) | Opt-in render telemetry (frame counts, median/p95 frame ms, update-to-paint ms, drawn vs visible counts). |
+| agentSnapshot(options?), exportAgentJSON(options?) | Bounded, frozen, JSON-safe read-only summary (`AgentChartSnapshot`) without raw full-series arrays or credentials. |
 | connectData(options?) | Owns a browser gateway session. It accepts a gateway URL, not provider credentials. |
 | destroy() | Idempotently disposes session, input, renderer, analytics, subscriptions, captures, frames and data. |
 

@@ -6,6 +6,7 @@ export type TickResult = Readonly<{ status: 'updated' | 'duplicate' | 'ambiguous
 export class CandleAggregator {
   #buckets = new Map<number, PriceEvent[]>();
   #seeds = new Map<number, Readonly<{ candle: Candle; observedAt: number }>>();
+  #ids = new Map<string, PriceEvent>();
   #latest = -Infinity;
   constructor(readonly timeframe: Timeframe, readonly bucketLimit = 32, readonly ticksPerBucket = 4096) {
     TimeframeEngine.duration(timeframe); positiveInteger(bucketLimit); positiveInteger(ticksPerBucket);
@@ -14,20 +15,24 @@ export class CandleAggregator {
     validateTick(tick);
     const start = TimeframeEngine.bucket(tick.time, this.timeframe), duration = TimeframeEngine.duration(this.timeframe);
     if (start < this.#latest - (this.bucketLimit - 1) * duration) return Object.freeze({ status: 'reconcile' });
-    const events = this.#buckets.get(start) ?? [];
     if (tick.id !== undefined) {
-      for (const retained of this.#buckets.values()) for (const prior of retained) {
-        if (prior.id === tick.id && (prior.time !== tick.time || prior.price !== tick.price || prior.sequence !== tick.sequence)) return Object.freeze({ status: 'ambiguous' });
+      const prior = this.#ids.get(tick.id);
+      if (prior) {
+        if (prior.time === tick.time && prior.price === tick.price && prior.sequence === tick.sequence) return Object.freeze({ status: 'duplicate' });
+        return Object.freeze({ status: 'ambiguous' });
       }
     }
+    const events = this.#buckets.get(start) ?? [];
     for (const prior of events) {
       const identical = prior.time === tick.time && prior.price === tick.price && prior.sequence === tick.sequence && prior.id === tick.id;
       if (identical) return Object.freeze({ status: 'duplicate' });
       if ((tick.id !== undefined && prior.id === tick.id) || (prior.time === tick.time && (prior.sequence === undefined || tick.sequence === undefined || prior.sequence === tick.sequence))) return Object.freeze({ status: 'ambiguous' });
     }
     if (events.length >= this.ticksPerBucket) return Object.freeze({ status: 'reconcile' });
-    events.push(Object.freeze({ ...tick }));
+    const frozen = Object.freeze({ ...tick });
+    events.push(frozen);
     events.sort((a, b) => a.time - b.time || (a.sequence ?? 0) - (b.sequence ?? 0));
+    if (frozen.id !== undefined) this.#ids.set(frozen.id, frozen);
     this.#latest = Math.max(this.#latest, start);
     this.#buckets.set(start, events);
     this.#prune();
@@ -53,10 +58,19 @@ export class CandleAggregator {
   }
   #prune(): void {
     const oldest = this.#latest - (this.bucketLimit - 1) * TimeframeEngine.duration(this.timeframe);
-    for (const time of this.#buckets.keys()) if (time < oldest) this.#buckets.delete(time);
+    for (const [time, events] of this.#buckets) {
+      if (time < oldest) {
+        for (const event of events) if (event.id !== undefined) this.#ids.delete(event.id);
+        this.#buckets.delete(time);
+      }
+    }
     for (const time of this.#seeds.keys()) if (time < oldest) this.#seeds.delete(time);
   }
-  forget(time: number): void { this.#buckets.delete(time); this.#seeds.delete(time); }
+  forget(time: number): void {
+    const events = this.#buckets.get(time);
+    if (events) for (const event of events) if (event.id !== undefined) this.#ids.delete(event.id);
+    this.#buckets.delete(time); this.#seeds.delete(time);
+  }
   get retainedTicks(): number { let size = 0; for (const events of this.#buckets.values()) size += events.length; return size; }
-  clear(): void { this.#buckets.clear(); this.#seeds.clear(); this.#latest = -Infinity; }
+  clear(): void { this.#buckets.clear(); this.#seeds.clear(); this.#ids.clear(); this.#latest = -Infinity; }
 }

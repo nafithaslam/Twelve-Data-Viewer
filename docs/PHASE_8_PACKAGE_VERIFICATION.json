@@ -1,9 +1,9 @@
 {
-  "checkedAt": "2026-12-13T12:48:10.871Z",
+  "checkedAt": "2026-12-13T13:34:49.832Z",
   "package": "pulsechart-0.1.0.tgz",
-  "packageBytes": 83533,
-  "unpackedBytes": 279372,
-  "fileCount": 63,
+  "packageBytes": 94643,
+  "unpackedBytes": 316450,
+  "fileCount": 67,
   "runtimeDependencies": 0,
   "nodeImports": "passed",
   "nodeNextBrowserTypes": "passed",
@@ -12,16 +12,16 @@
   "credentialScan": "passed",
   "esmTransitive": {
     "files": 6,
-    "bytes": 72150,
-    "gzipBytes": 20288
+    "bytes": 80723,
+    "gzipBytes": 22431
   },
   "coreTransitive": {
     "files": 4,
-    "bytes": 15519,
-    "gzipBytes": 4497
+    "bytes": 16335,
+    "gzipBytes": 4659
   },
   "iife": {
-    "bytes": 54910,
-    "gzipBytes": 17308
+    "bytes": 61749,
+    "gzipBytes": 19213
   }
 }

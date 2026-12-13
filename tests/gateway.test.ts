@@ -32,4 +32,35 @@ describe('local gateway boundary', () => {
     expect(messages.join('')).not.toContain('test-key'); expect(JSON.parse(messages.find(message => JSON.parse(message).type === 'tick')!)).toMatchObject({ tick: { time: 1700000000000, price: 100 } });
   });
   it('gateway shutdown closes active browser streams and can be repeated', async () => { const f = await fixture(); const socket = new WebSocket(f.url.replace('http:', 'ws:') + '/api/stream'); await once(socket, 'open'); const closed = once(socket, 'close'); await f.gateway.close(); await closed; await f.gateway.close(); expect(socket.readyState).toBe(WebSocket.CLOSED); });
+  it('exposes sanitized local resource metrics with explicit unknown provider headroom', async () => {
+    const f = await fixture();
+    await fetch(f.url + '/api/history?symbol=BTC%2FUSD&interval=1min&outputsize=3');
+    const res = await fetch(f.url + '/api/resources');
+    expect(res.status).toBe(200);
+    const bodyText = await res.text();
+    expect(bodyText).not.toContain('test-key');
+    const data = JSON.parse(bodyText);
+    expect(data).toMatchObject({
+      providerHeadroom: 'unknown',
+      configuredSymbols: 1,
+      rest: { budget: 8, usedInWindow: 1, remainingBudget: 7, totalRequests: 1 },
+    });
+  });
+  it('enforces configured allowedOrigins and emits security headers', async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({ status: 'ok', values: [] })));
+    const gateway = createGateway({ key: 'test-key', fetcher, allowedOrigins: ['https://chart.example.com'] });
+    cleanup.push(() => gateway.close());
+    gateway.server.listen(0, '127.0.0.1');
+    await once(gateway.server, 'listening');
+    const addr = gateway.server.address();
+    if (!addr || typeof addr === 'string') throw new Error();
+    const url = `http://127.0.0.1:${addr.port}/api/health`;
+    const allowed = await fetch(url, { headers: { Origin: 'https://chart.example.com' } });
+    expect(allowed.status).toBe(200);
+    expect(allowed.headers.get('x-frame-options')).toBe('SAMEORIGIN');
+    expect(allowed.headers.get('referrer-policy')).toBe('no-referrer');
+    expect(allowed.headers.get('x-content-type-options')).toBe('nosniff');
+    const denied = await fetch(url, { headers: { Origin: 'https://evil.example.com' } });
+    expect(denied.status).toBe(403);
+  });
 });

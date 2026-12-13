@@ -128,4 +128,15 @@ describe('Market Data Integrity Lens', () => {
   });
   it('does not report a percentage when calendar coverage ends inside an interval', () => { const lens = new IntegrityLens(); lens.setSchedule({ kind: 'sessions', coverage: { from: 0, to: 90000 }, sessions: [{ from: 0, to: 90000 }] }); const result = lens.snapshot([bar(0), bar(1)], { from: 0, to: 120000 }, { from: 0, to: 120000 }, '1min', 180000); expect(result.observedCoverage).toBeNull(); expect(result.warnings).toContain('schedule-unknown'); });
   it('keeps integrity math independent of browser, clock and network APIs', () => { for (const name of readdirSync('src/analytics').filter(name => name.endsWith('.ts'))) { const source = readFileSync(`src/analytics/${name}`, 'utf8'); expect(source).not.toMatch(/\b(document|fetch|WebSocket|setTimeout|setInterval)\s*[.(]|\bwindow\.(document|addEventListener)|\bDate\.now\(/); } });
+  it('prunes both monotonic and out-of-order observations cleanly when retained bounds shrink', () => {
+    const lens = new IntegrityLens(100);
+    lens.record([bar(5), bar(2), bar(8)], context, { from: 0, to: 10 * d });
+    expect(lens.provenanceAt(2 * d)).not.toBeNull();
+    lens.prune({ from: 4 * d, to: 7 * d });
+    expect(lens.provenanceAt(2 * d)).toBeNull();
+    expect(lens.provenanceAt(5 * d)).not.toBeNull();
+    expect(lens.provenanceAt(8 * d)).toBeNull();
+    lens.prune(null);
+    expect(lens.provenanceAt(5 * d)).toBeNull();
+  });
 });

@@ -1,0 +1,74 @@
+{
+  "checkedAt": "2026-12-13T13:34:00.000Z",
+  "branch": "antigravity-development",
+  "baseTag": "phase-8-complete",
+  "runtime": {
+    "node": "v26.13.0",
+    "platform": "win32",
+    "arch": "x64"
+  },
+  "unitTests": {
+    "files": 13,
+    "passed": 206,
+    "failed": 0
+  },
+  "browserTests": {
+    "engines": ["Chromium desktop", "Chromium mobile DPR 2 emulation"],
+    "passed": 52,
+    "failed": 0,
+    "unavailableEngines": ["Firefox (not installed)", "WebKit (not installed)"]
+  },
+  "packageVerification": {
+    "package": "pulsechart-0.1.0.tgz",
+    "runtimeDependencies": 0,
+    "fileCount": 67,
+    "packageBytes": 94643,
+    "unpackedBytes": 316450,
+    "esmTransitiveBytes": 80723,
+    "esmTransitiveGzipBytes": 22431,
+    "coreTransitiveBytes": 16335,
+    "coreTransitiveGzipBytes": 4659,
+    "iifeBytes": 61749,
+    "iifeGzipBytes": 19213
+  },
+  "benchmarks": {
+    "coreNode": {
+      "fixture1000Cap10000MedianMs": [0.0101, 0.0067, 0.0067],
+      "fixture10000Cap10000MedianMs": [0.0087, 0.0065, 0.0062],
+      "fixture100000Cap10000MedianMs": [0.0155, 0.014, 0.0144],
+      "fixture100000Cap100000MedianMs": [0.0063, 0.0066, 0.0067],
+      "singleInstance600TicksMedianMs": 0.0222,
+      "fourInstances600TicksEachMedianMs": 0.0087,
+      "lifecycle100CyclesMs": 34.95
+    },
+    "browserChromium": {
+      "singleInstanceUpdateToPaintMedianMs": 16.9,
+      "singleInstanceUpdateToPaintP95Ms": 18,
+      "zoomedOut10kFrameMs": 22.5,
+      "fourInstanceUpdateToPaintMedianMs": 16.5,
+      "hygieneGlobalCandleArrays": 0,
+      "hygieneDomArrayProps": 0,
+      "lifecycle100CyclesMs": 48.4,
+      "lifecycleHeapDeltaBytes": 0
+    }
+  },
+  "liveProviderChecks": {
+    "checkApiExitCode": 0,
+    "verifyIntegration": {
+      "symbol": "BTC/USD",
+      "stream": "price-verified",
+      "planLimit": 610,
+      "currentUsage": 3
+    },
+    "verifyIntegrity": {
+      "symbol": "BTC/USD",
+      "exactTimestampMatched": true,
+      "windowLimited": false
+    },
+    "verifyBrowser": {
+      "livePriceReceived": true,
+      "directProviderRequests": 0,
+      "pageErrors": 0
+    }
+  }
+}

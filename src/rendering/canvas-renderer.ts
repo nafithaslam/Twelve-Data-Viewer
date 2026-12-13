@@ -1,12 +1,39 @@
 import type { ChartEngine } from '../core/chart-engine';
 import { TimeframeEngine } from '../core/timeframe-engine';
-import { chartLayout } from './chart-layout';
+import { PriceScale, TimeScale } from '../core/scales';
+import { EventEmitter } from '../core/event-emitter';
+import { chartLayout, nearestCandle } from './chart-layout';
 import { paintBase, paintOverlay, type PointerPosition, type RenderSnapshot } from './canvas-painter';
 import { FrameScheduler, type FrameClock } from './frame-scheduler';
-import type { IntegritySnapshot } from '../analytics/integrity-lens';
-import type { Range } from '../core/types';
+import type { CandleProvenance, IntegrityAnnotation, IntegritySnapshot } from '../analytics/integrity-lens';
+import type { Candle, Range } from '../core/types';
 
-export interface RendererOptions { readonly clock?: FrameClock; readonly autoResize?: boolean; readonly integrity?: () => IntegritySnapshot; readonly selection?: () => Range | null }
+export interface RenderDiagnostics {
+  readonly enabled: boolean;
+  readonly frameCount: number;
+  readonly basePaintCount: number;
+  readonly overlayPaintCount: number;
+  readonly lastFrameMs: number;
+  readonly medianFrameMs: number;
+  readonly p95FrameMs: number;
+  readonly lastUpdateToPaintMs: number;
+  readonly lastDrawnCandles: number;
+  readonly visibleCandles: number;
+}
+export interface InspectEvent {
+  readonly candle: Readonly<Candle> | null;
+  readonly provenance: CandleProvenance | null;
+  readonly annotation: IntegrityAnnotation | null;
+  readonly at: number | null;
+}
+export interface RendererOptions {
+  readonly clock?: FrameClock;
+  readonly autoResize?: boolean;
+  readonly diagnostics?: boolean;
+  readonly integrity?: () => IntegritySnapshot;
+  readonly selection?: () => Range | null;
+  readonly onInspect?: (event: InspectEvent) => void;
+}
 export class CanvasRenderer {
   #root: HTMLDivElement;
   #base: HTMLCanvasElement;
@@ -23,7 +50,21 @@ export class CanvasRenderer {
   #height = 0;
   #ratio = 1;
   #destroyed = false;
+  #diagEnabled: boolean;
+  #diagEvents = new EventEmitter<RenderDiagnostics>();
+  #frameCount = 0;
+  #basePaintCount = 0;
+  #overlayPaintCount = 0;
+  #lastFrameMs = 0;
+  #frameTimes: number[] = [];
+  #lastInvalidateAt: number | null = null;
+  #lastUpdateToPaintMs = 0;
+  #lastDrawnCandles = 0;
+  #lastInspectKey = '';
+  #onInspect: ((event: InspectEvent) => void) | undefined;
   constructor(container: HTMLElement, private readonly engine: ChartEngine, options: RendererOptions = {}) {
+    this.#diagEnabled = options.diagnostics === true;
+    this.#onInspect = options.onInspect;
     this.#root = document.createElement('div');
     this.#root.className = 'pulsechart-surface';
     Object.assign(this.#root.style, { position: 'relative', width: '100%', height: '100%', overflow: 'hidden' });
@@ -39,14 +80,36 @@ export class CanvasRenderer {
     if (!base || !overlay) throw new Error('Canvas 2D is unavailable');
     this.#baseContext = base; this.#overlayContext = overlay;
     this.#scheduler = new FrameScheduler(options.clock ?? { request: callback => requestAnimationFrame(callback), cancel: id => cancelAnimationFrame(id) }, layers => {
-      if (layers.has('base') || !this.#snapshot) {
+      const start = this.#diagEnabled ? performance.now() : 0;
+      const layout = chartLayout(this.#width, this.#height);
+      const baseRedrawn = layers.has('base') || !this.#snapshot;
+      if (baseRedrawn) {
         const state = this.engine.state();
         this.#snapshot = { bars: this.engine.visible(), time: state.viewport.time, price: state.viewport.price, duration: TimeframeEngine.duration(state.timeframe), symbol: state.symbol, timeframe: state.timeframe, ...(options.integrity ? { integrity: options.integrity() } : {}) };
-        paintBase(this.#baseContext, chartLayout(this.#width, this.#height), this.#snapshot, this.#ratio);
+        this.#lastDrawnCandles = paintBase(this.#baseContext, layout, this.#snapshot, this.#ratio);
       }
-      paintOverlay(this.#overlayContext, chartLayout(this.#width, this.#height), { ...this.#snapshot, ...(options.selection ? { selection: options.selection() } : {}) }, this.#pointer, this.#ratio);
+      const overlaySnapshot = { ...this.#snapshot!, ...(options.selection ? { selection: options.selection() } : {}) };
+      paintOverlay(this.#overlayContext, layout, overlaySnapshot, this.#pointer, this.#ratio);
+      this.#emitInspect(overlaySnapshot, layout);
+      if (this.#diagEnabled) {
+        const elapsed = performance.now() - start;
+        this.#frameCount++;
+        if (baseRedrawn) this.#basePaintCount++;
+        this.#overlayPaintCount++;
+        this.#lastFrameMs = elapsed;
+        this.#frameTimes.push(elapsed);
+        if (this.#frameTimes.length > 64) this.#frameTimes.shift();
+        if (this.#lastInvalidateAt !== null) {
+          this.#lastUpdateToPaintMs = Math.max(0, performance.now() - this.#lastInvalidateAt);
+          this.#lastInvalidateAt = null;
+        }
+        this.#diagEvents.emit(this.diagnostics());
+      }
     });
-    this.#unsubscribe = engine.subscribe(() => this.#scheduler.invalidate('base'));
+    this.#unsubscribe = engine.subscribe(() => {
+      if (this.#diagEnabled && this.#lastInvalidateAt === null) this.#lastInvalidateAt = performance.now();
+      this.#scheduler.invalidate('base');
+    });
     container.append(this.#root);
     if (options.autoResize !== false) {
       if (typeof ResizeObserver !== 'undefined') { this.#observer = new ResizeObserver(this.#onResize); this.#observer.observe(this.#root); }
@@ -54,6 +117,65 @@ export class CanvasRenderer {
     }
     this.#onResize();
     this.#scheduler.invalidate('base');
+  }
+  #emitInspect(snapshot: RenderSnapshot, l: ReturnType<typeof chartLayout>): void {
+    if (!this.#onInspect) return;
+    let candle: Readonly<Candle> | null = null;
+    let provenance: CandleProvenance | null = null;
+    let annotation: IntegrityAnnotation | null = null;
+    let at: number | null = null;
+    if (this.#pointer && l.plotWidth >= 30 && l.plotHeight >= 30 && this.#pointer.x >= l.left && this.#pointer.x <= l.left + l.plotWidth && this.#pointer.y >= l.top && this.#pointer.y <= l.top + l.plotHeight) {
+      const time = new TimeScale(snapshot.time, l.plotWidth).toTime(this.#pointer.x - l.left);
+      if (time !== null) {
+        at = time;
+        candle = nearestCandle(snapshot.bars, time, snapshot.duration) ?? null;
+        provenance = candle && snapshot.integrity ? snapshot.integrity.provenance.find(item => item.time === candle!.time) ?? null : null;
+        annotation = !candle && snapshot.integrity ? snapshot.integrity.annotations.find(item => time >= item.from && time < item.to && item.kind !== 'recovered') ?? null : null;
+      }
+    }
+    const key = `${candle?.time ?? ''}|${provenance?.revision ?? ''}|${annotation?.kind ?? ''}|${annotation?.from ?? ''}|${annotation?.recovery ?? ''}`;
+    if (key === this.#lastInspectKey) return;
+    this.#lastInspectKey = key;
+    this.#onInspect(Object.freeze({ candle, provenance, annotation, at }));
+  }
+  setDiagnostics(enabled: boolean): void {
+    if (this.#destroyed) return;
+    this.#diagEnabled = Boolean(enabled);
+    if (!this.#diagEnabled) {
+      this.#frameTimes = [];
+      this.#lastInvalidateAt = null;
+    }
+    this.#diagEvents.emit(this.diagnostics());
+  }
+  diagnostics(): RenderDiagnostics {
+    const sorted = [...this.#frameTimes].sort((a, b) => a - b);
+    const pick = (q: number): number => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * q))] ?? 0;
+    return Object.freeze({
+      enabled: this.#diagEnabled,
+      frameCount: this.#frameCount,
+      basePaintCount: this.#basePaintCount,
+      overlayPaintCount: this.#overlayPaintCount,
+      lastFrameMs: Number(this.#lastFrameMs.toFixed(3)),
+      medianFrameMs: Number(pick(0.5).toFixed(3)),
+      p95FrameMs: Number(pick(0.95).toFixed(3)),
+      lastUpdateToPaintMs: Number(this.#lastUpdateToPaintMs.toFixed(3)),
+      lastDrawnCandles: this.#lastDrawnCandles,
+      visibleCandles: this.#snapshot?.bars.length ?? 0,
+    });
+  }
+  subscribeDiagnostics(listener: (stats: RenderDiagnostics) => void): () => void { return this.#diagEvents.subscribe(listener); }
+  setCrosshairAtTime(time: number | null): void {
+    if (this.#destroyed) return;
+    if (time === null) { this.setCrosshair(null); return; }
+    const l = chartLayout(this.#width, this.#height);
+    const state = this.engine.state();
+    const duration = TimeframeEngine.duration(state.timeframe);
+    const x = new TimeScale(state.viewport.time, l.plotWidth).toX(time + duration / 2);
+    const bars = this.engine.candlesInRange({ from: time, to: time + duration });
+    const close = bars[0]?.close ?? state.viewport.price?.from;
+    const y = close !== undefined ? new PriceScale(state.viewport.price, l.plotHeight).toY(close) : l.plotHeight / 2;
+    if (x === null || y === null) { this.setCrosshair(null); return; }
+    this.setCrosshair({ x: l.left + Math.max(0, Math.min(l.plotWidth, x)), y: l.top + Math.max(0, Math.min(l.plotHeight, y)) });
   }
   #watchResolution(): void {
     this.#resolution?.removeEventListener('change', this.#onResolution);
@@ -91,12 +213,12 @@ export class CanvasRenderer {
   }
   destroy(): void {
     if (this.#destroyed) return;
-    this.#destroyed = true; this.#unsubscribe(); this.#scheduler.destroy();
+    this.#destroyed = true; this.#unsubscribe(); this.#scheduler.destroy(); this.#diagEvents.destroy();
     this.#observer?.disconnect(); this.#observer = null;
     this.#resolution?.removeEventListener('change', this.#onResolution); this.#resolution = null;
     window.removeEventListener('resize', this.#onResize);
     this.#root.remove();
     this.#base.width = this.#base.height = this.#overlay.width = this.#overlay.height = 0;
-    this.#snapshot = null; this.#pointer = null;
+    this.#snapshot = null; this.#pointer = null; this.#frameTimes = []; this.#lastInspectKey = ''; this.#onInspect = undefined;
   }
 }

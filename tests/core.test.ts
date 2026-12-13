@@ -131,4 +131,22 @@ describe('events and engine lifecycle', () => {
   it('rejects invalid historical loads before mutation', () => { const e = new ChartEngine('A'); e.loadHistory([bar()]); expect(() => e.reconcile([bar(60000), bar(1)])).toThrow(); expect(e.state().size).toBe(1); });
   it('validates malformed ticks even when their bucket is authoritative', () => { const e = new ChartEngine('A'); e.loadHistory([bar()]); expect(() => e.push({ time: 1, price: NaN })).toThrow(); expect(e.visible()[0]?.open).toBe(100); });
   it('bounds retained series under sustained tick input', () => { const e = new ChartEngine('A', '1min', { capacity: 8, correctionBuckets: 2, ticksPerBucket: 2 }); for (let i = 0; i < 1000; i++) e.push({ time: i * 60000, price: i }); expect(e.state().size).toBe(8); expect(e.visible()).toHaveLength(8); expect(e.visible()[0]?.time).toBe(992 * 60000); });
+  it('compacts SeriesStore accurately across >512 evictions and out-of-order inserts', () => {
+    const store = new SeriesStore(300);
+    for (let i = 0; i < 1000; i++) store.upsert(bar(i * 60000, i));
+    expect(store.size).toBe(300);
+    expect(store.first?.time).toBe(700 * 60000);
+    expect(store.last?.time).toBe(999 * 60000);
+    expect(store.at(750 * 60000)?.open).toBe(750);
+    expect(store.at(699 * 60000)).toBeUndefined();
+    expect(store.visible({ from: 700 * 60000, to: 703 * 60000 }).map(c => c.time)).toEqual([700 * 60000, 701 * 60000, 702 * 60000]);
+  });
+  it('prunes retained tick IDs when buckets age out or are forgotten', () => {
+    const a = new CandleAggregator('1min', 2, 10);
+    expect(a.apply({ time: 1000, price: 10, id: 'recycled' }).status).toBe('updated');
+    expect(a.apply({ time: 180000, price: 20 }).status).toBe('updated');
+    expect(a.apply({ time: 181000, price: 21, id: 'recycled' }).status).toBe('updated');
+    a.forget(180000);
+    expect(a.apply({ time: 240000, price: 22, id: 'recycled' }).status).toBe('updated');
+  });
 });

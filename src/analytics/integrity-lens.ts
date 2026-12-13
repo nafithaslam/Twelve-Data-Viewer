@@ -63,6 +63,8 @@ export class IntegrityLens {
   #truncated = false;
   #connection = 'manual';
   #recovery = 'none';
+  #monotonic = true;
+  #newestRecorded = -Infinity;
   constructor(private readonly capacity = 10000) { if (!Number.isSafeInteger(capacity) || capacity < 1) throw new RangeError('Invalid integrity capacity'); }
   setSchedule(schedule: MarketSchedule): void { this.#schedule = scheduleCopy(schedule); this.#gaps = []; }
   setConnection(connection: string, recovery: string): boolean { if (connection.length > 64 || recovery.length > 64) throw new RangeError('Invalid feed metadata'); if (connection === this.#connection && recovery === this.#recovery) return false; this.#connection = connection; this.#recovery = recovery; return true; }
@@ -78,13 +80,42 @@ export class IntegrityLens {
       const signature = JSON.stringify([candle.open, candle.high, candle.low, candle.close, candle.volume, candle.provisional, candle.incomplete, candle.source]);
       const recoveredAt = previous?.provenance.recoveredAt ?? (authoritative && this.#gaps.some(gap => candle.time >= gap.from && candle.time < gap.to) ? context.observedAt : null);
       const provenance: CandleProvenance = Object.freeze({ ...context, time: candle.time, firstObservedAt: previous?.provenance.firstObservedAt ?? context.observedAt, revision: (previous?.provenance.revision ?? 0) + (previous?.signature === signature ? 0 : 1), provisional: candle.provisional, authoritative, recoveredAt });
+      if (!previous) {
+        if (candle.time < this.#newestRecorded) this.#monotonic = false;
+        else this.#newestRecorded = candle.time;
+      }
       this.#observations.set(candle.time, { signature, provenance });
-      if (this.#observations.size > this.capacity) { let oldest = Infinity; for (const time of this.#observations.keys()) oldest = Math.min(oldest, time); this.#observations.delete(oldest); }
+      if (this.#observations.size > this.capacity) {
+        if (this.#monotonic) {
+          const oldest = this.#observations.keys().next().value;
+          if (oldest !== undefined) this.#observations.delete(oldest);
+        } else {
+          let oldest = Infinity;
+          for (const time of this.#observations.keys()) oldest = Math.min(oldest, time);
+          this.#observations.delete(oldest);
+        }
+      }
     }
     this.prune(retained);
   }
   prune(retained: Range | null, evicted = false): void {
-    for (const time of this.#observations.keys()) if (!retained || time < retained.from || time >= retained.to) this.#observations.delete(time);
+    if (!retained) {
+      this.#observations.clear();
+      this.#monotonic = true;
+      this.#newestRecorded = -Infinity;
+    } else if (this.#monotonic) {
+      for (const time of this.#observations.keys()) {
+        if (time < retained.from) this.#observations.delete(time);
+        else break;
+      }
+      if (this.#newestRecorded >= retained.to) {
+        for (const time of this.#observations.keys()) if (time >= retained.to) this.#observations.delete(time);
+        this.#newestRecorded = -Infinity;
+        for (const time of this.#observations.keys()) this.#newestRecorded = Math.max(this.#newestRecorded, time);
+      }
+    } else {
+      for (const time of this.#observations.keys()) if (time < retained.from || time >= retained.to) this.#observations.delete(time);
+    }
     if (retained) this.#gaps = this.#gaps.filter(gap => gap.to > retained.from && gap.from < retained.to);
     if (evicted && retained) this.#checks = this.#checks.flatMap(check => { const scope = check.scope ? intersection(check.scope, retained) : null; return check.scope && !scope ? [] : [{ ...check, scope }]; });
   }
@@ -169,6 +200,6 @@ export class IntegrityLens {
     const completed = [...this.#checks].reverse().find(item => item.outcome !== 'pending' && item.scope && item.scope.from <= bounds.from && item.scope.to >= bounds.to);
     return Object.freeze({ ...bounds, kind: known ? 'suspected-gap' : 'unexplained-interval', slots: (bounds.to - bounds.from) / duration, firstDetectedAt: existing?.firstDetectedAt ?? at, lastCheckedAt: completed?.at ?? null, recovery: check?.outcome ?? 'unresolved' });
   }
-  reset(): void { this.#observations.clear(); this.#gaps = []; this.#checks = []; this.#truncated = false; this.#connection = 'manual'; this.#recovery = 'none'; }
+  reset(): void { this.#observations.clear(); this.#gaps = []; this.#checks = []; this.#truncated = false; this.#connection = 'manual'; this.#recovery = 'none'; this.#monotonic = true; this.#newestRecorded = -Infinity; }
   destroy(): void { this.reset(); }
 }

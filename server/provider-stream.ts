@@ -2,6 +2,15 @@ import WebSocket from 'ws';
 import { normalizePrice, record } from '../src/data/normalization';
 import type { GatewayMessage, StreamState } from '../src/data/contracts';
 
+export interface StreamResourceMetrics {
+  readonly connected: boolean;
+  readonly activeSymbols: number;
+  readonly subscribedSymbols: readonly string[];
+  readonly controlMessagesInWindow: number;
+  readonly controlMessageBudget: number;
+  readonly denied: boolean;
+  readonly reconnectAttempts: number;
+}
 export interface ProviderOptions { readonly endpoint?: string; readonly heartbeatMs?: number; readonly retryMs?: number; readonly acknowledgementMs?: number; readonly staleMs?: number; readonly now?: () => number; readonly random?: () => number }
 export class ProviderStream {
   #listeners = new Map<string, Set<(event: GatewayMessage) => void>>();
@@ -18,6 +27,19 @@ export class ProviderStream {
   #now: () => number;
   #random: () => number;
   constructor(private readonly key: string, private readonly options: ProviderOptions = {}) { this.#now = options.now ?? Date.now; this.#random = options.random ?? Math.random; }
+  metrics(): StreamResourceMetrics {
+    const now = this.#now();
+    this.#controls = this.#controls.filter(t => now - t < 60000);
+    return Object.freeze({
+      connected: this.#socket?.readyState === WebSocket.OPEN,
+      activeSymbols: this.#listeners.size,
+      subscribedSymbols: Object.freeze([...this.#listeners.keys()]),
+      controlMessagesInWindow: this.#controls.length,
+      controlMessageBudget: 80,
+      denied: this.#denied,
+      reconnectAttempts: this.#attempt,
+    });
+  }
   subscribe(symbol: string, callback: (event: GatewayMessage) => void): () => void {
     if (this.#destroyed) throw new Error('Stream destroyed');
     const listeners = this.#listeners.get(symbol) ?? new Set(); const fresh = listeners.size === 0;

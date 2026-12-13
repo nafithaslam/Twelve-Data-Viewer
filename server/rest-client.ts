@@ -1,13 +1,37 @@
 import { DataError, type HistoryRequest, type HistoryBatch } from '../src/data/contracts';
 import { normalizeHistory } from '../src/data/normalization';
 
+export interface RestResourceMetrics {
+  readonly budget: number;
+  readonly usedInWindow: number;
+  readonly remainingBudget: number;
+  readonly activeRequests: number;
+  readonly cooldownUntil: number | null;
+  readonly totalRequests: number;
+  readonly totalRateLimited: number;
+}
 export class TwelveDataRest {
   #requests: number[] = [];
   #cooldown = 0;
   #active = new Set<AbortController>();
   #destroyed = false;
+  #totalRequests = 0;
+  #totalRateLimited = 0;
   constructor(private readonly key: string, private readonly budget = 8, private readonly fetcher: typeof fetch = fetch, private readonly now: () => number = Date.now) {
     if (!key || !Number.isSafeInteger(budget) || budget < 1) throw new Error('Invalid backend configuration');
+  }
+  metrics(): RestResourceMetrics {
+    const started = this.now();
+    this.#requests = this.#requests.filter(t => started - t < 60000);
+    return Object.freeze({
+      budget: this.budget,
+      usedInWindow: this.#requests.length,
+      remainingBudget: Math.max(0, this.budget - this.#requests.length),
+      activeRequests: this.#active.size,
+      cooldownUntil: this.#cooldown > started ? this.#cooldown : null,
+      totalRequests: this.#totalRequests,
+      totalRateLimited: this.#totalRateLimited,
+    });
   }
   async history(request: HistoryRequest, signal?: AbortSignal): Promise<HistoryBatch> {
     if (this.#destroyed) throw new DataError(503);
@@ -15,8 +39,9 @@ export class TwelveDataRest {
     const started = this.now();
     this.#requests = this.#requests.filter(t => started - t < 60000);
     const until = Math.max(this.#cooldown, this.#requests.length >= this.budget ? this.#requests[0]! + 60000 : 0);
-    if (started < until) throw new DataError(429, Math.ceil((until - started) / 1000));
+    if (started < until) { this.#totalRateLimited++; throw new DataError(429, Math.ceil((until - started) / 1000)); }
     this.#requests.push(started);
+    this.#totalRequests++;
     const controller = new AbortController(); this.#active.add(controller);
     const abort = (): void => controller.abort();
     signal?.addEventListener('abort', abort, { once: true }); if (signal?.aborted) abort();
@@ -31,7 +56,7 @@ export class TwelveDataRest {
         const header = response.headers.get('retry-after');
         const seconds = header && Number.isFinite(Number(header)) ? Number(header) : header ? (Date.parse(header) - this.now()) / 1000 : 60;
         const delay = Math.max(1, Math.min(3600, Number.isFinite(seconds) ? seconds : 60));
-        this.#cooldown = this.now() + delay * 1000; await response.body?.cancel(); throw new DataError(429, Math.ceil(delay));
+        this.#cooldown = this.now() + delay * 1000; this.#totalRateLimited++; await response.body?.cancel(); throw new DataError(429, Math.ceil(delay));
       }
       if (!response.ok) { await response.body?.cancel(); throw new DataError(response.status); }
       // Limit the decoded response rather than trusting a provider Content-Length.

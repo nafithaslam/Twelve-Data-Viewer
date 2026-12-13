@@ -12,19 +12,30 @@ export interface GatewayOptions {
   readonly key: string;
   readonly symbols?: readonly string[];
   readonly budget?: number;
+  readonly allowedOrigins?: readonly string[];
   readonly fetcher?: typeof fetch;
   readonly provider?: ProviderStream;
   readonly staticDir?: string;
   readonly sdkDir?: string;
   readonly examplesDir?: string;
 }
-function json(response: ServerResponse, status: number, value: unknown): void { if (!response.destroyed) { response.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }); response.end(JSON.stringify(value)); } }
-function allowedOrigin(origin: string | undefined): boolean {
+const SECURITY_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'SAMEORIGIN',
+  'Referrer-Policy': 'no-referrer',
+} as const;
+function json(response: ServerResponse, status: number, value: unknown): void { if (!response.destroyed) { response.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...SECURITY_HEADERS }); response.end(JSON.stringify(value)); } }
+function allowedOrigin(origin: string | undefined, extraOrigins: ReadonlySet<string>): boolean {
   if (origin === undefined) return true;
-  try { const url = new URL(origin); return ['http:', 'https:'].includes(url.protocol) && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname); } catch { return false; }
+  try {
+    const url = new URL(origin);
+    if (extraOrigins.has(url.origin)) return true;
+    return ['http:', 'https:'].includes(url.protocol) && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  } catch { return false; }
 }
 export function createGateway(options: GatewayOptions) {
   const symbols = new Set(options.symbols ?? ['BTC/USD']);
+  const extraOrigins = new Set((options.allowedOrigins ?? []).map(item => new URL(item).origin));
   if (!symbols.size || symbols.size > 8 || [...symbols].some(s => !/^[A-Za-z0-9./:_-]{1,64}$/.test(s))) throw new Error('Invalid configured symbols');
   const rest = new TwelveDataRest(options.key, options.budget ?? 8, options.fetcher);
   const provider = options.provider ?? new ProviderStream(options.key);
@@ -32,11 +43,23 @@ export function createGateway(options: GatewayOptions) {
   let destroyed = false;
   const server = createServer(async (request, response) => {
     if (destroyed) { json(response, 503, { code: 503 }); return; }
-    if (!allowedOrigin(request.headers.origin)) { json(response, 403, { code: 403 }); return; }
+    if (!allowedOrigin(request.headers.origin, extraOrigins)) { json(response, 403, { code: 403 }); return; }
     let url: URL;
     try { url = new URL(request.url ?? '/', 'http://127.0.0.1'); } catch { json(response, 400, { code: 400 }); return; }
     if (request.method !== 'GET') { json(response, 405, { code: 405 }); return; }
     if (url.pathname === '/api/health') { json(response, 200, { status: 'ok', symbols: [...symbols] }); return; }
+    if (url.pathname === '/api/resources') {
+      json(response, 200, {
+        checkedAt: Date.now(),
+        rest: rest.metrics(),
+        stream: provider.metrics(),
+        browserClients: sockets.clients.size,
+        maxBrowserClients: 16,
+        configuredSymbols: symbols.size,
+        providerHeadroom: 'unknown',
+      });
+      return;
+    }
     if (url.pathname === '/api/history') {
       const abort = new AbortController();
       const cancel = (): void => { if (!response.writableEnded) abort.abort(); };
@@ -65,7 +88,7 @@ export function createGateway(options: GatewayOptions) {
         const root = resolve(asset.root), file = resolve(root, '.' + decodeURIComponent(asset.path === '/' ? '/index.html' : asset.path));
         const extension = extname(file), mime: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png' };
         if (!file.startsWith(root + sep) || !mime[extension]) throw new Error();
-        const body = await readFile(file); response.writeHead(200, { 'Content-Type': mime[extension], 'X-Content-Type-Options': 'nosniff' }); response.end(body); return;
+        const body = await readFile(file); response.writeHead(200, { 'Content-Type': mime[extension], ...SECURITY_HEADERS }); response.end(body); return;
       } catch { /* sanitized missing-file response */ }
     }
     json(response, 404, { code: 404 });
@@ -73,7 +96,7 @@ export function createGateway(options: GatewayOptions) {
   server.on('upgrade', (request, socket, head) => {
     try {
       const url = new URL(request.url ?? '/', 'http://127.0.0.1'); const symbol = url.searchParams.get('symbol') ?? 'BTC/USD';
-      if (destroyed || url.pathname !== '/api/stream' || !symbols.has(symbol) || !allowedOrigin(request.headers.origin) || sockets.clients.size >= 16) { socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n'); return; }
+      if (destroyed || url.pathname !== '/api/stream' || !symbols.has(symbol) || !allowedOrigin(request.headers.origin, extraOrigins) || sockets.clients.size >= 16) { socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n'); return; }
       sockets.handleUpgrade(request, socket, head, client => {
         const unsubscribe = provider.subscribe(symbol, event => {
           if (client.readyState !== WebSocket.OPEN) return;

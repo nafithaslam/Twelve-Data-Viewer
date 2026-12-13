@@ -1,25 +1,25 @@
 {
-  "checkedAt": "2026-12-13T12:47:35.933Z",
+  "checkedAt": "2026-12-13T13:32:59.671Z",
   "symbol": "BTC/USD",
   "rest": [
     {
       "timeframe": "1min",
       "closedBars": 5,
       "forming": false,
-      "observedAt": 1797166057516
+      "observedAt": 1797168780345
     },
     {
       "timeframe": "5min",
       "closedBars": 4,
       "forming": true,
-      "observedAt": 1797166057760
+      "observedAt": 1797168780563
     }
   ],
   "stream": "price-verified",
   "planLimit": 610,
-  "currentUsage": 4,
+  "currentUsage": 3,
   "browser": {
-    "checkedAt": "2026-12-13T12:48:03.123Z",
+    "checkedAt": "2026-12-13T13:33:50.806Z",
     "productionPage": true,
     "livePriceReceived": true,
     "directProviderRequests": 0,

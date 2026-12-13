@@ -17,6 +17,18 @@ export interface RenderSnapshot {
 export interface PointerPosition { readonly x: number; readonly y: number }
 
 function line(ctx: CanvasRenderingContext2D, x1: number, y1: number, x2: number, y2: number): void { ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); }
+function drawCandle(ctx: CanvasRenderingContext2D, x: number, open: number, high: number, low: number, close: number, provisional: boolean, bodyWidth: number, price: PriceScale, l: ChartLayout, ratio: number): void {
+  const openY = l.top + price.toY(open)!, closeY = l.top + price.toY(close)!;
+  const highY = l.top + price.toY(high)!, lowY = l.top + price.toY(low)!;
+  const color = close >= open ? COLORS.up : COLORS.down;
+  ctx.strokeStyle = color; ctx.fillStyle = color;
+  ctx.setLineDash(provisional ? [2, 2] : []);
+  line(ctx, alignStroke(x, ratio), highY, alignStroke(x, ratio), lowY);
+  ctx.setLineDash([]);
+  const bodyTop = Math.min(openY, closeY), bodyHeight = Math.max(1 / ratio, Math.abs(closeY - openY));
+  if (provisional) ctx.strokeRect(x - bodyWidth / 2, bodyTop, bodyWidth, bodyHeight);
+  else ctx.fillRect(x - bodyWidth / 2, bodyTop, bodyWidth, bodyHeight);
+}
 function clipPlot(ctx: CanvasRenderingContext2D, l: ChartLayout): void { ctx.beginPath(); ctx.rect(l.left, l.top, l.plotWidth, l.plotHeight); ctx.clip(); }
 function textBox(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, maxWidth: number, background: string = COLORS.crosshair): void {
   const width = Math.min(maxWidth, ctx.measureText(text).width + 14);
@@ -72,20 +84,32 @@ export function paintBase(ctx: CanvasRenderingContext2D, l: ChartLayout, snapsho
   const slotWidth = snapshot.duration / (snapshot.time.to - snapshot.time.from) * l.plotWidth;
   const bodyWidth = Math.max(1 / ratio, Math.min(18, slotWidth * 0.68));
   let drawn = 0;
-  for (const candle of snapshot.bars) {
-    const x = l.left + time.toX(candle.time + snapshot.duration / 2)!;
-    if (x + bodyWidth / 2 < l.left || x - bodyWidth / 2 > l.left + l.plotWidth) continue;
-    const open = l.top + price.toY(candle.open)!, close = l.top + price.toY(candle.close)!;
-    const high = l.top + price.toY(candle.high)!, low = l.top + price.toY(candle.low)!;
-    const color = candle.close >= candle.open ? COLORS.up : COLORS.down;
-    ctx.strokeStyle = color; ctx.fillStyle = color;
-    ctx.setLineDash(candle.provisional ? [2, 2] : []);
-    line(ctx, alignStroke(x, ratio), high, alignStroke(x, ratio), low);
-    ctx.setLineDash([]);
-    const bodyTop = Math.min(open, close), bodyHeight = Math.max(1 / ratio, Math.abs(close - open));
-    if (candle.provisional) ctx.strokeRect(x - bodyWidth / 2, bodyTop, bodyWidth, bodyHeight);
-    else ctx.fillRect(x - bodyWidth / 2, bodyTop, bodyWidth, bodyHeight);
-    drawn++;
+  if (slotWidth * ratio < 0.75) {
+    let bucketPixel = -1, open = 0, close = 0, high = -Infinity, low = Infinity, provisional = true, count = 0;
+    const flush = (): void => {
+      if (count === 0) return;
+      drawCandle(ctx, l.left + (bucketPixel + 0.5) / ratio, open, high, low, close, provisional, bodyWidth, price, l, ratio);
+      drawn += count;
+    };
+    for (const candle of snapshot.bars) {
+      const relX = time.toX(candle.time + snapshot.duration / 2)!;
+      if (relX + bodyWidth / 2 < 0 || relX - bodyWidth / 2 > l.plotWidth) continue;
+      const pixel = Math.floor(relX * ratio);
+      if (pixel !== bucketPixel) {
+        flush();
+        bucketPixel = pixel; open = candle.open; close = candle.close; high = candle.high; low = candle.low; provisional = candle.provisional; count = 1;
+      } else {
+        close = candle.close; high = Math.max(high, candle.high); low = Math.min(low, candle.low); provisional = provisional && candle.provisional; count++;
+      }
+    }
+    flush();
+  } else {
+    for (const candle of snapshot.bars) {
+      const x = l.left + time.toX(candle.time + snapshot.duration / 2)!;
+      if (x + bodyWidth / 2 < l.left || x - bodyWidth / 2 > l.left + l.plotWidth) continue;
+      drawCandle(ctx, x, candle.open, candle.high, candle.low, candle.close, candle.provisional, bodyWidth, price, l, ratio);
+      drawn++;
+    }
   }
   const last = snapshot.bars.at(-1)!;
   const lastY = l.top + price.toY(last.close)!;

@@ -31,7 +31,7 @@
         "./package.json": "./package.json"
     },
     "sideEffects": ["./dist/sdk/pulsechart.iife.js"],
-    "files": ["dist/sdk", "dist/examples", "examples", "README.md", "README.hackathon.md", "docs/SDK.md", "docs/CORE.md", "docs/INTEGRITY.md", "docs/INTERACTIONS.md", "docs/RENDERING.md", "docs/DATA_INTEGRATION.md", "docs/RANGE_INTELLIGENCE.md"],
+    "files": ["dist/sdk", "dist/examples", "examples", "README.md", "README.hackathon.md", "docs/SDK.md", "docs/CORE.md", "docs/INTEGRITY.md", "docs/INTERACTIONS.md", "docs/RENDERING.md", "docs/DATA_INTEGRATION.md", "docs/RANGE_INTELLIGENCE.md", "docs/FLUTTER_PORTABILITY.md", "docs/DEMO_SCRIPT.md", "docs/DEPLOYMENT.md"],
     "keywords": ["financial-charts", "canvas", "typescript", "realtime"],
     "author": "",
     "type": "module",

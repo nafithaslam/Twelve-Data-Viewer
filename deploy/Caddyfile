@@ -1,0 +1,16 @@
+# Same-origin TLS/WSS reverse proxy template for PulseChart production gateway.
+# Replace chart.example.com with your actual domain and keep TWELVE_DATA_API_KEY
+# injected solely into the backend gateway container environment.
+chart.example.com {
+  encode zstd gzip
+
+  header {
+    Strict-Transport-Security "max-age=31536000; includeSubDomains"
+    X-Content-Type-Options "nosniff"
+    Referrer-Policy "no-referrer"
+  }
+
+  reverse_proxy gateway:8787 {
+    flush_interval -1
+  }
+}
