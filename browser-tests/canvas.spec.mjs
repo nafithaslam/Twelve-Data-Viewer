@@ -17,8 +17,8 @@ test('renders real Canvas pixels, crosshair overlay and responsive high-DPI surf
     const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
     let up = 0, down = 0;
     for (let i = 0; i < pixels.length; i += 4) {
-      if (pixels[i] === 65 && pixels[i + 1] === 217 && pixels[i + 2] === 174) up++;
-      if (pixels[i] === 244 && pixels[i + 1] === 129 && pixels[i + 2] === 141) down++;
+      if (pixels[i] === 22 && pixels[i + 1] === 163 && pixels[i + 2] === 74) up++;
+      if (pixels[i] === 220 && pixels[i + 1] === 53 && pixels[i + 2] === 69) down++;
     }
     return { up, down };
   });

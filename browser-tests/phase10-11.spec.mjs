@@ -29,7 +29,20 @@ test('provenance inspector steps candles, diagnostics toggles, and agent snapsho
   const pending = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Export Agent JSON', exact: true }).click();
   const download = await pending;
-  expect(download.suggestedFilename()).toBe('pulsechart-agent-snapshot.json');
+  expect(download.suggestedFilename()).toBe('twelvedata-viewer-context.json');
+
+  await page.getByRole('button', { name: 'Analyze view', exact: true }).click();
+  await expect(page.locator('#range-bounds')).toContainText('Selected');
+  const beforeThemeBounds = await page.locator('#range-bounds').textContent();
+  const beforeInterval = await page.locator('#interval-label').textContent();
+  await page.locator('#theme-toggle').click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(page.locator('#range-bounds')).toHaveText(beforeThemeBounds);
+  await expect(page.locator('#interval-label')).toHaveText(beforeInterval);
+  await expect.poll(async () => page.locator('#chart canvas').first().evaluate(c => [...c.getContext('2d').getImageData(2, 2, 1, 1).data].slice(0, 3))).toEqual([13, 22, 36]);
+  await page.locator('#theme-toggle').click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await expect.poll(async () => page.locator('#chart canvas').first().evaluate(c => [...c.getContext('2d').getImageData(2, 2, 1, 1).data].slice(0, 3))).toEqual([255, 255, 255]);
 
   await page.getByRole('button', { name: 'Check Gateway Quota', exact: true }).click();
   await expect(page.locator('#resource-readout')).toContainText('Local REST 2/8');

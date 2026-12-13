@@ -3,7 +3,7 @@ import { TimeframeEngine } from '../core/timeframe-engine';
 import { PriceScale, TimeScale } from '../core/scales';
 import { EventEmitter } from '../core/event-emitter';
 import { chartLayout, nearestCandle } from './chart-layout';
-import { paintBase, paintOverlay, type PointerPosition, type RenderSnapshot } from './canvas-painter';
+import { paintBase, paintOverlay, resolveTheme, type ChartTheme, type ChartThemeMode, type PointerPosition, type RenderSnapshot } from './canvas-painter';
 import { FrameScheduler, type FrameClock } from './frame-scheduler';
 import type { CandleProvenance, IntegrityAnnotation, IntegritySnapshot } from '../analytics/integrity-lens';
 import type { Candle, Range } from '../core/types';
@@ -30,6 +30,7 @@ export interface RendererOptions {
   readonly clock?: FrameClock;
   readonly autoResize?: boolean;
   readonly diagnostics?: boolean;
+  readonly theme?: ChartThemeMode;
   readonly integrity?: () => IntegritySnapshot;
   readonly selection?: () => Range | null;
   readonly onInspect?: (event: InspectEvent) => void;
@@ -62,9 +63,13 @@ export class CanvasRenderer {
   #lastDrawnCandles = 0;
   #lastInspectKey = '';
   #onInspect: ((event: InspectEvent) => void) | undefined;
+  #themeMode: ChartThemeMode;
+  #theme: ChartTheme;
   constructor(container: HTMLElement, private readonly engine: ChartEngine, options: RendererOptions = {}) {
     this.#diagEnabled = options.diagnostics === true;
     this.#onInspect = options.onInspect;
+    this.#themeMode = options.theme ?? 'light';
+    this.#theme = resolveTheme(this.#themeMode);
     this.#root = document.createElement('div');
     this.#root.className = 'pulsechart-surface';
     Object.assign(this.#root.style, { position: 'relative', width: '100%', height: '100%', overflow: 'hidden' });
@@ -86,10 +91,10 @@ export class CanvasRenderer {
       if (baseRedrawn) {
         const state = this.engine.state();
         this.#snapshot = { bars: this.engine.visible(), time: state.viewport.time, price: state.viewport.price, duration: TimeframeEngine.duration(state.timeframe), symbol: state.symbol, timeframe: state.timeframe, ...(options.integrity ? { integrity: options.integrity() } : {}) };
-        this.#lastDrawnCandles = paintBase(this.#baseContext, layout, this.#snapshot, this.#ratio);
+        this.#lastDrawnCandles = paintBase(this.#baseContext, layout, this.#snapshot, this.#ratio, this.#theme);
       }
       const overlaySnapshot = { ...this.#snapshot!, ...(options.selection ? { selection: options.selection() } : {}) };
-      paintOverlay(this.#overlayContext, layout, overlaySnapshot, this.#pointer, this.#ratio);
+      paintOverlay(this.#overlayContext, layout, overlaySnapshot, this.#pointer, this.#ratio, this.#theme);
       this.#emitInspect(overlaySnapshot, layout);
       if (this.#diagEnabled) {
         const elapsed = performance.now() - start;
@@ -189,6 +194,15 @@ export class CanvasRenderer {
   };
   get surface(): HTMLElement { return this.#root; }
   get layout() { return chartLayout(this.#width, this.#height); }
+  theme(): ChartThemeMode { return this.#themeMode; }
+  setTheme(mode: ChartThemeMode): void {
+    if (this.#destroyed) return;
+    const next = resolveTheme(mode);
+    if (this.#themeMode === mode) return;
+    this.#themeMode = mode;
+    this.#theme = next;
+    this.#scheduler.invalidate('base');
+  }
   invalidateIntegrity(): void { this.#scheduler.invalidate('base'); }
   invalidateOverlay(): void { this.#scheduler.invalidate('overlay'); }
   setCrosshair(pointer: PointerPosition | null): void {

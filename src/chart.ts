@@ -2,6 +2,7 @@ import { ChartEngine } from './core/chart-engine';
 import type { CoreConfig } from './core/chart-state';
 import { timestamp, type Candle, type PriceEvent, type Range, type Timeframe } from './core/types';
 import { CanvasRenderer, type InspectEvent, type RenderDiagnostics } from './rendering/canvas-renderer';
+import type { ChartThemeMode } from './rendering/canvas-painter';
 import { InteractionController, type InteractionMode, type InteractionOptions } from './interaction/interaction-controller';
 import type { EngineChange } from './core/chart-engine';
 import { DataSession, type DataSessionOptions } from './data/data-session';
@@ -13,7 +14,7 @@ import { RangeIntelligence, snapRangeSelection } from './analytics/range-intelli
 import { buildAgentSnapshot, type AgentChartSnapshot } from './analytics/agent-context';
 
 export type InspectedCandle = InspectEvent;
-export interface ChartOptions extends Partial<CoreConfig>, InteractionOptions { readonly symbol: string; readonly timeframe?: Timeframe; readonly schedule?: MarketSchedule; readonly diagnostics?: boolean }
+export interface ChartOptions extends Partial<CoreConfig>, InteractionOptions { readonly symbol: string; readonly timeframe?: Timeframe; readonly schedule?: MarketSchedule; readonly diagnostics?: boolean; readonly theme?: ChartThemeMode }
 export interface HistoryContext { readonly provider?: string; readonly observedAt?: number }
 /** Browser SDK owner. Core-only consumers can use ChartEngine independently. */
 export class PulseChart {
@@ -30,12 +31,13 @@ export class PulseChart {
   #inspectEvents = new EventEmitter<InspectedCandle>();
   #inspected: InspectedCandle | null = null;
   constructor(container: HTMLElement, options: ChartOptions) {
-    const { symbol, timeframe = '1min', wheelZoom, schedule, diagnostics, ...config } = options;
+    const { symbol, timeframe = '1min', wheelZoom, schedule, diagnostics, theme, ...config } = options;
     this.#engine = new ChartEngine(symbol, timeframe, config);
     this.#lens = new IntegrityLens(config.capacity); if (schedule) this.#lens.setSchedule(schedule);
     try {
       this.#renderer = new CanvasRenderer(container, this.#engine, {
         ...(diagnostics === undefined ? {} : { diagnostics }),
+        ...(theme === undefined ? {} : { theme }),
         integrity: () => this.integrity(),
         selection: () => this.#ranges.selection(),
         onInspect: event => {
@@ -140,6 +142,8 @@ export class PulseChart {
     this.#inspectEvents.emit(event);
     return event;
   }
+  theme(): ChartThemeMode { return this.#renderer.theme(); }
+  setTheme(mode: ChartThemeMode): void { if (this.#destroyed) throw new Error('Chart destroyed'); this.#renderer.setTheme(mode); }
   diagnostics(): RenderDiagnostics { return this.#renderer.diagnostics(); }
   setDiagnostics(enabled: boolean): void { if (this.#destroyed) throw new Error('Chart destroyed'); this.#renderer.setDiagnostics(enabled); }
   subscribeDiagnostics(listener: (stats: RenderDiagnostics) => void): () => void { return this.#renderer.subscribeDiagnostics(listener); }

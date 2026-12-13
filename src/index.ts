@@ -5,6 +5,7 @@ export * from './analytics/range-intelligence';
 export * from './analytics/agent-context';
 export type { InteractionMode, WheelZoom } from './interaction/interaction-controller';
 export type { RenderDiagnostics } from './rendering/canvas-renderer';
+export { LIGHT_THEME, DARK_THEME, type ChartTheme, type ChartThemeMode } from './rendering/canvas-painter';
 export { DataSession, type DataSessionOptions, type DataSessionState } from './data/data-session';
 export * from './core/types';
 export * from './core/chart-engine';

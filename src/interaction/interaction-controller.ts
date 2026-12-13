@@ -21,6 +21,12 @@ export class InteractionController {
   #destroyed = false;
   #unsubscribe: () => void;
   #rangeStart: number | null = null;
+  #zoomTargetSpan: number | null = null;
+  #zoomAnchor = 0.5;
+  #zoomPointer: PointerPosition | null = null;
+  #zoomRaf: number | null = null;
+  #zoomLastAt = 0;
+  #applyingZoom = false;
   constructor(private readonly engine: ChartEngine, private readonly renderer: CanvasRenderer, options: InteractionOptions = {}, private readonly onRange?: (bounds: Range | null) => void) {
     if (options.wheelZoom !== undefined && !['modifier', 'always', 'off'].includes(options.wheelZoom)) throw new RangeError('Invalid wheel zoom mode');
     this.#surface = renderer.surface;
@@ -42,6 +48,7 @@ export class InteractionController {
     let size = engine.state().viewport;
     this.#unsubscribe = engine.subscribe(event => {
       const next = engine.state().viewport;
+      if (!this.#applyingZoom && (event.kind === 'viewport' || event.kind === 'reset')) this.#stopZoom();
       if (event.kind === 'reset' || next.width !== size.width || next.height !== size.height) this.#cancel();
       size = next;
     });
@@ -58,6 +65,7 @@ export class InteractionController {
   #rebase(): void { this.#dragging = false; this.#gesture = this.#points.size ? { range: this.engine.state().viewport.time, points: [...this.#points.values()] } : null; }
   #down = (event: PointerEvent): void => {
     if (this.#destroyed || (event.pointerType === 'mouse' && event.button !== 0) || this.#points.size >= 2) return;
+    this.#stopZoom();
     const point = this.#position(event);
     if (!this.#inside(point)) return;
     this.#surface.focus({ preventScroll: true });
@@ -95,7 +103,73 @@ export class InteractionController {
   #up = (event: PointerEvent): void => { if (!this.#points.has(event.pointerId)) return; if (this.#mode === 'range' && this.#points.size === 1) this.#select(this.#position(event)); this.#release(event.pointerId); this.#rangeStart = null; this.#rebase(); };
   #cancelPointer = (event: PointerEvent): void => { if (!this.#points.has(event.pointerId)) return; this.#release(event.pointerId); this.#rebase(); this.renderer.setCrosshair(null); };
   #leave = (): void => { if (this.#points.size === 0) this.renderer.setCrosshair(null); };
-  #cancel = (): void => { for (const id of [...this.#points.keys()]) this.#release(id); this.#gesture = null; this.#rangeStart = null; this.renderer.setCrosshair(null); };
+  #cancel = (): void => { this.#stopZoom(); for (const id of [...this.#points.keys()]) this.#release(id); this.#gesture = null; this.#rangeStart = null; this.renderer.setCrosshair(null); };
+  #stopZoom(): void {
+    if (this.#zoomRaf !== null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(this.#zoomRaf);
+    this.#zoomRaf = null;
+    this.#zoomTargetSpan = null;
+    this.#zoomPointer = null;
+  }
+  #applyZoomViewport(anchorFraction: number, factor: number, minimum: number, maximum: number): void {
+    this.#applyingZoom = true;
+    try {
+      this.engine.setViewport(zoomRange(this.engine.state().viewport.time, anchorFraction, factor, minimum, maximum));
+    } finally {
+      this.#applyingZoom = false;
+    }
+  }
+  #stepZoom = (now: number): void => {
+    this.#zoomRaf = null;
+    if (this.#destroyed || this.#zoomTargetSpan === null) return;
+    const view = this.engine.state().viewport.time;
+    const currentSpan = view.to - view.from;
+    const [minimum, maximum] = this.#limits();
+    const targetSpan = Math.max(minimum, Math.min(maximum, this.#zoomTargetSpan));
+    const ratio = targetSpan / currentSpan;
+    if (Math.abs(1 - ratio) < 0.001) {
+      this.#applyZoomViewport(this.#zoomAnchor, ratio, minimum, maximum);
+      if (this.#zoomPointer) this.renderer.setCrosshair(this.#zoomPointer);
+      this.#stopZoom();
+      return;
+    }
+    const dt = Math.max(4, Math.min(48, this.#zoomLastAt ? now - this.#zoomLastAt : 16));
+    this.#zoomLastAt = now;
+    const alpha = 1 - Math.exp(-dt / 55);
+    const stepFactor = Math.exp(Math.log(ratio) * alpha);
+    this.#applyZoomViewport(this.#zoomAnchor, stepFactor, minimum, maximum);
+    if (this.#zoomPointer) this.renderer.setCrosshair(this.#zoomPointer);
+    this.#zoomRaf = requestAnimationFrame(this.#stepZoom);
+  };
+  #startSmoothZoom(anchorFraction: number, factor: number, pointer: PointerPosition | null): void {
+    const view = this.engine.state().viewport.time;
+    const currentSpan = view.to - view.from;
+    const [minimum, maximum] = this.#limits();
+    const baseSpan = this.#zoomTargetSpan ?? currentSpan;
+    const targetSpan = Math.max(minimum, Math.min(maximum, baseSpan * factor));
+    const reduced = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced || typeof requestAnimationFrame !== 'function') {
+      this.#stopZoom();
+      this.#applyZoomViewport(anchorFraction, targetSpan / currentSpan, minimum, maximum);
+      if (pointer) this.renderer.setCrosshair(pointer);
+      return;
+    }
+    if (Math.abs(1 - targetSpan / currentSpan) < 0.001) {
+      this.#stopZoom();
+      this.#applyZoomViewport(anchorFraction, targetSpan / currentSpan, minimum, maximum);
+      if (pointer) this.renderer.setCrosshair(pointer);
+      return;
+    }
+    this.#zoomTargetSpan = targetSpan;
+    this.#zoomAnchor = anchorFraction;
+    this.#zoomPointer = pointer;
+    const immediateRatio = Math.exp(Math.log(targetSpan / currentSpan) * 0.25);
+    this.#applyZoomViewport(anchorFraction, immediateRatio, minimum, maximum);
+    if (pointer) this.renderer.setCrosshair(pointer);
+    if (this.#zoomRaf === null) {
+      this.#zoomLastAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      this.#zoomRaf = requestAnimationFrame(this.#stepZoom);
+    }
+  }
   #select(point: PointerPosition): void {
     if (this.#rangeStart === null) return;
     const l = this.renderer.layout, x = Math.max(0, Math.min(l.plotWidth, point.x - l.left));
@@ -107,26 +181,27 @@ export class InteractionController {
     if (this.#destroyed || this.#wheel === 'off' || (this.#wheel === 'modifier' && !event.ctrlKey && !event.metaKey)) return;
     const point = this.#position(event), l = this.renderer.layout;
     if (!this.#inside(point) || !Number.isFinite(event.deltaY)) return;
-    event.preventDefault(); this.#cancel();
+    event.preventDefault();
+    if (this.#points.size > 0) this.#cancel();
     const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? l.plotHeight : 1);
-    const [minimum, maximum] = this.#limits();
-    this.engine.setViewport(zoomRange(this.engine.state().viewport.time, (point.x - l.left) / l.plotWidth, Math.exp(Math.max(-0.7, Math.min(0.7, delta * 0.002))), minimum, maximum));
-    this.renderer.setCrosshair(point);
+    const factor = Math.exp(Math.max(-0.7, Math.min(0.7, delta * 0.002)));
+    this.#startSmoothZoom((point.x - l.left) / l.plotWidth, factor, point);
   };
   #key = (event: KeyboardEvent): void => {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
     const state = this.engine.state(), span = state.viewport.time.to - state.viewport.time.from;
-    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') this.engine.pan((event.key === 'ArrowLeft' ? -1 : 1) * span * 0.15);
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { this.#stopZoom(); this.engine.pan((event.key === 'ArrowLeft' ? -1 : 1) * span * 0.15); }
     else if (['+', '=', '-', '_'].includes(event.key)) this.zoom(event.key === '+' || event.key === '=' ? 0.8 : 1.25);
-    else if (event.key === 'End') this.engine.followLive(true);
+    else if (event.key === 'End') { this.#stopZoom(); this.engine.followLive(true); }
     else if (event.key === 'Escape') { this.#cancel(); this.onRange?.(null); }
     else return;
     event.preventDefault();
   };
   zoom(factor: number): void {
     if (this.#destroyed) return;
-    const [minimum, maximum] = this.#limits(); this.#cancel();
-    this.engine.setViewport(zoomRange(this.engine.state().viewport.time, 0.5, factor, minimum, maximum));
+    if (!Number.isFinite(factor) || factor <= 0) throw new RangeError('Invalid zoom');
+    if (this.#points.size > 0) this.#cancel();
+    this.#startSmoothZoom(0.5, factor, null);
   }
   setMode(mode: InteractionMode): void { if (!['pan', 'inspect', 'range'].includes(mode)) throw new RangeError('Invalid interaction mode'); this.#cancel(); this.#mode = mode; }
   destroy(): void {

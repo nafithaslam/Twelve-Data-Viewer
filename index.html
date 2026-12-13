@@ -1,172 +1,297 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>PulseChart · Portable Financial Charting SDK</title>
+  <title>Twelve Data Viewer — Real-time market visualization and intelligence</title>
+  <meta name="description" content="Twelve Data Viewer: real-time market visualization and intelligence built on a zero-dependency Canvas 2D charting engine. Independent Twelve Data hackathon project.">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231D1D1F'/%3E%3Crect x='7' y='15' width='4' height='10' rx='1' fill='%232469F0'/%3E%3Crect x='14' y='9' width='4' height='16' rx='1' fill='%2316A34A'/%3E%3Crect x='21' y='6' width='4' height='19' rx='1' fill='%23FFFFFF'/%3E%3C/svg%3E">
 </head>
 <body>
-  <main>
-    <header>
-      <div class="brand"><span class="mark" aria-hidden="true">⌁</span> PulseChart</div>
-      <div class="header-meta">
-        <a class="header-link" href="/examples/">SDK Examples</a>
-        <span class="badge">Zero-Dependency Canvas Engine</span>
+  <main class="app-shell">
+    <!-- 1. Global Application Header -->
+    <header class="global-header">
+      <div class="brand-cluster">
+        <a class="brand" href="/" aria-label="Twelve Data Viewer home">
+          <svg class="brand-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <rect width="24" height="24" rx="5" fill="#1D1D1F"/>
+            <rect x="5" y="11" width="3" height="8" rx="0.75" fill="#2469F0"/>
+            <rect x="10.5" y="7" width="3" height="12" rx="0.75" fill="#16A34A"/>
+            <rect x="16" y="4.5" width="3" height="14.5" rx="0.75" fill="#FFFFFF"/>
+          </svg>
+          <span class="brand-text">
+            <strong>Twelve Data Viewer</strong>
+            <small>Real-time market visualization and intelligence</small>
+          </span>
+        </a>
+        <span class="hackathon-tag">Independent Hackathon Project</span>
+      </div>
+
+      <div class="header-controls">
+        <label class="sr-only" for="instrument-select">Instrument source</label>
+        <select id="instrument-select" class="compact-select" aria-label="Instrument source" title="Switch between synthetic sample and Twelve Data gateway feed">
+          <option value="SAMPLE">SAMPLE · Synthetic Fixture</option>
+          <option value="BTC/USD">BTC/USD · Twelve Data Gateway</option>
+        </select>
+
+        <span id="feed-status" class="status-pill" data-phase="sample" role="status">Sample mode</span>
+
+        <a class="header-link" href="/examples/" title="SDK integration examples">SDK Examples</a>
+
+        <button id="theme-toggle" class="icon-text-btn" type="button" aria-pressed="false" title="Toggle light/dark theme">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+          </svg>
+          <span id="theme-label">Dark</span>
+        </button>
       </div>
     </header>
 
-    <p class="eyebrow">Built for market data integrity</p>
-    <h1>Every candle. In focus.</h1>
-    <p class="intro">A portable TypeScript &amp; Canvas 2D financial charting SDK with live stream recovery, market data integrity inspection, and revision-aware range analytics.</p>
-
-    <section class="panel" aria-label="Candlestick chart demonstration">
-      <div class="panel-header">
-        <div class="instrument">
-          <span id="instrument-name">Sample price series</span>
-          <small id="interval-label">1min candles · UTC</small>
+    <!-- 2. Instrument Overview Bar -->
+    <section class="instrument-bar" aria-label="Instrument overview">
+      <div class="instrument-identity">
+        <div class="instrument-title-row">
+          <h1 id="instrument-name">Sample price series</h1>
+          <span id="instrument-symbol" class="symbol-code">SAMPLE</span>
+          <span id="fixture-label" class="source-tag" data-source="synthetic">Synthetic fixture</span>
         </div>
-        <div class="header-badges">
-          <span id="fixture-label" class="fixture">Synthetic fixture</span>
+        <div class="instrument-meta">
+          <span id="interval-label">1min candles · UTC</span>
+          <span aria-hidden="true">·</span>
+          <span id="overview-updated">Updated —</span>
         </div>
       </div>
 
-      <nav class="chart-controls" aria-label="Chart controls">
-        <div class="button-group" role="group" aria-label="Timeframe">
-          <button data-timeframe="1min" aria-pressed="true">1m</button>
-          <button data-timeframe="5min" aria-pressed="false">5m</button>
-          <button data-timeframe="15min" aria-pressed="false">15m</button>
-          <button data-timeframe="1h" aria-pressed="false">1h</button>
+      <div class="instrument-quotes">
+        <div class="quote-primary">
+          <span class="quote-label">Last close</span>
+          <strong id="overview-close" class="tabular">—</strong>
         </div>
-        <div class="button-group" role="group" aria-label="Navigation and mode">
-          <button id="zoom-in" aria-label="Zoom in">+</button>
-          <button id="zoom-out" aria-label="Zoom out">−</button>
-          <button id="inspect" aria-pressed="false">Inspect</button>
-          <button id="range-mode" aria-pressed="false">Range</button>
-          <button id="follow">Follow latest</button>
-          <button id="connect-live" class="accent-btn">Connect BTC/USD</button>
+        <div class="quote-change">
+          <span class="quote-label">Latest bar change</span>
+          <strong id="overview-change" class="tabular" data-direction="flat">—</strong>
         </div>
-      </nav>
-
-      <div id="chart"></div>
-
-      <div class="chart-footer">
-        <span class="legend"><i class="swatch"></i> Historical style</span>
-        <span class="legend"><i class="swatch outline"></i> Provisional style</span>
-        <span id="view-status" role="status">Historical inspection</span>
-        <span id="feed-status" class="feed-pill" data-phase="sample" role="status">Sample mode</span>
+        <div class="quote-ohlc">
+          <span class="quote-label">Latest bar OHLC</span>
+          <span id="overview-ohlc" class="tabular">—</span>
+        </div>
       </div>
-
-      <section id="provenance-panel" class="inspector-panel" aria-labelledby="provenance-title">
-        <div class="integrity-heading">
-          <div>
-            <p class="eyebrow">Candle Provenance Inspector</p>
-            <h2 id="provenance-title">Trace every bar to its source.</h2>
-          </div>
-          <div class="button-group">
-            <button id="step-prev" aria-label="Previous candle">Prev candle</button>
-            <button id="step-next" aria-label="Next candle">Next candle</button>
-            <button id="step-clear" disabled>Clear focus</button>
-          </div>
-        </div>
-        <div id="provenance-readout" class="provenance-grid" aria-live="polite">
-          <div><span class="metric-label">Slot (UTC)</span><strong id="prov-time">Hover or step candles</strong></div>
-          <div><span class="metric-label">OHLC</span><strong id="prov-ohlc">—</strong></div>
-          <div><span class="metric-label">Origin &amp; Revision</span><strong id="prov-source">—</strong></div>
-          <div><span class="metric-label">Status &amp; Recovery</span><strong id="prov-status">—</strong></div>
-        </div>
-        <p id="prov-detail" class="integrity-detail">Move the crosshair over the chart or use Prev/Next candle for keyboard-accessible per-candle provenance and gap details.</p>
-      </section>
-
-      <div class="analytics-grid">
-        <section class="range-panel" aria-labelledby="range-title">
-          <div class="integrity-heading">
-            <div>
-              <p class="eyebrow">Smart Range Intelligence</p>
-              <h2 id="range-title">Measure the move. See the uncertainty.</h2>
-            </div>
-            <div class="button-group">
-              <button id="analyze-view">Analyze view</button>
-              <button id="sample-range">Sample range</button>
-              <button id="clear-range" disabled>Clear</button>
-              <button id="export-range" disabled>Export JSON</button>
-            </div>
-          </div>
-          <p id="range-bounds" class="integrity-detail"></p>
-          <div class="range-metrics">
-            <div><span class="metric-label">Endpoint return</span><strong id="range-return">—</strong></div>
-            <div><span class="metric-label">Volatility per interval</span><strong id="range-volatility">—</strong></div>
-            <div><span class="metric-label">Maximum close drawdown</span><strong id="range-drawdown">—</strong></div>
-          </div>
-          <div class="range-stats">
-            <span>Minimum low <b id="range-low">—</b></span>
-            <span>Maximum high <b id="range-high">—</b></span>
-            <span>Mean close <b id="range-mean">—</b></span>
-          </div>
-          <p id="range-samples" class="integrity-detail"></p>
-          <p id="range-warnings" class="integrity-detail" role="status"></p>
-          <p id="range-comparison" class="range-comparison" role="status"></p>
-          <p class="integrity-detail">Risk uses closed, complete observations. Volatility is the sample standard deviation of consecutive log returns, without annualization. Drawdown uses closing prices. JSON exports retain their original revision.</p>
-        </section>
-
-        <section class="integrity-panel" aria-labelledby="integrity-title">
-          <div class="integrity-heading">
-            <div>
-              <p class="eyebrow">Market Data Integrity Lens</p>
-              <h2 id="integrity-title">Know what is behind the chart.</h2>
-            </div>
-            <span id="integrity-status" class="integrity-badge" role="status"></span>
-          </div>
-          <div class="integrity-metrics">
-            <div><span class="metric-label">Observed coverage</span><strong id="observed-coverage">—</strong><small id="coverage-count"></small></div>
-            <div><span class="metric-label">Authoritative coverage</span><strong id="authoritative-coverage">—</strong><small>Closed, complete observations</small></div>
-          </div>
-          <div class="integrity-actions">
-            <label for="market-schedule">Trading schedule
-              <select id="market-schedule">
-                <option value="continuous">Continuous</option>
-                <option value="unknown">Unknown</option>
-              </select>
-            </label>
-            <button id="repair-gap">Repair sample gap</button>
-          </div>
-          <p id="coverage-window" class="integrity-detail"></p>
-          <p id="integrity-sources" class="integrity-detail"></p>
-          <p id="integrity-warnings" class="integrity-detail" role="status"></p>
-          <ul id="integrity-gaps" aria-label="Integrity annotations"></ul>
-          <p class="integrity-detail">Coverage measures the presence of interval records, not proof of delivered trades. Amber bands are suspected or unexplained intervals. Green markers indicate records that arrived after a gap was detected.</p>
-        </section>
-      </div>
-
-      <section id="diagnostics-panel" class="ops-panel" aria-labelledby="ops-title">
-        <div class="integrity-heading">
-          <div>
-            <p class="eyebrow">Diagnostics, Agent Context &amp; Resource Monitor</p>
-            <h2 id="ops-title">Runtime telemetry and machine-readable context.</h2>
-          </div>
-          <div class="button-group">
-            <button id="toggle-diagnostics" aria-pressed="false">Diagnostics</button>
-            <button id="export-agent">Export Agent JSON</button>
-            <button id="refresh-resources">Check Gateway Quota</button>
-          </div>
-        </div>
-        <div class="ops-grid">
-          <div class="ops-card">
-            <span class="metric-label">Live Performance Diagnostics (Opt-in)</span>
-            <p id="diagnostics-readout" class="integrity-detail">Disabled. Enable Diagnostics to measure frame times, update-to-paint latency, and drawn candle counts.</p>
-          </div>
-          <div class="ops-card">
-            <span class="metric-label">AI Agent-Ready API</span>
-            <p id="agent-readout" class="integrity-detail">Bounded, frozen snapshot ready for tool consumption without exposing raw series arrays.</p>
-          </div>
-          <div class="ops-card">
-            <span class="metric-label">Gateway Resource Monitor</span>
-            <p id="resource-readout" class="integrity-detail">Connect to the local gateway or click Check Gateway Quota to inspect local REST budget and stream counts.</p>
-          </div>
-        </div>
-      </section>
     </section>
 
-    <p class="note">Drag to pan. Control or Command + wheel to zoom. On touch, drag horizontally or pinch. Use Inspect or Prev/Next candle to examine provenance. The initial fixture is synthetic and deliberately omits two minute records to demonstrate repair. Connect BTC/USD uses your local gateway for market data.</p>
+    <!-- Main Workspace (Chart + Contextual Analytics Rail) -->
+    <div id="workspace-grid" class="workspace-grid">
+      <!-- 3. Main Charting Workspace -->
+      <section id="chart-workspace" class="chart-workspace" aria-label="Candlestick charting workspace">
+        <nav class="chart-toolbar" aria-label="Chart controls">
+          <div class="toolbar-group">
+            <div class="segmented" role="group" aria-label="Timeframe">
+              <button type="button" data-timeframe="1min" aria-pressed="true">1m</button>
+              <button type="button" data-timeframe="5min" aria-pressed="false">5m</button>
+              <button type="button" data-timeframe="15min" aria-pressed="false">15m</button>
+              <button type="button" data-timeframe="1h" aria-pressed="false">1h</button>
+            </div>
+
+            <div class="segmented" role="group" aria-label="Interaction mode">
+              <button type="button" id="mode-pan" aria-pressed="true" title="Drag to pan horizontally">Pan</button>
+              <button type="button" id="inspect" aria-pressed="false" title="Inspect candles with crosshair without panning">Inspect</button>
+              <button type="button" id="range-mode" aria-pressed="false" title="Drag to select a range for financial risk analysis">Range</button>
+            </div>
+          </div>
+
+          <div class="toolbar-group">
+            <div class="icon-group" role="group" aria-label="Viewport navigation">
+              <button type="button" id="zoom-in" class="icon-btn" aria-label="Zoom in" title="Zoom in (+)">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35M11 8v6M8 11h6"/></svg>
+              </button>
+              <button type="button" id="zoom-out" class="icon-btn" aria-label="Zoom out" title="Zoom out (-)">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35M8 11h6"/></svg>
+              </button>
+              <button type="button" id="reset-view" class="icon-btn" aria-label="Reset view" title="Reset viewport to current data window">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+              </button>
+            </div>
+
+            <button type="button" id="follow" class="toolbar-btn" title="Follow latest live candle (End)">Follow latest</button>
+            <button type="button" id="fullscreen-toggle" class="icon-btn" aria-pressed="false" aria-label="Toggle fullscreen" title="Toggle fullscreen chart workspace">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
+            </button>
+            <button type="button" id="toggle-sidebar" class="icon-btn desktop-only" aria-pressed="false" aria-label="Collapse analytics panel" title="Expand or collapse analytics rail">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M15 3v18"/></svg>
+            </button>
+            <button type="button" id="connect-live" class="primary-btn">Connect BTC/USD</button>
+          </div>
+        </nav>
+
+        <div id="chart" class="chart-stage"></div>
+
+        <div class="chart-status-strip">
+          <div class="legend-group">
+            <span class="legend"><i class="swatch historical"></i> Historical</span>
+            <span class="legend"><i class="swatch provisional"></i> Provisional</span>
+            <span class="legend"><i class="swatch gap"></i> Gap / Unexplained</span>
+            <span class="legend"><i class="swatch recovered"></i> Recovered</span>
+          </div>
+          <span id="view-status" class="view-pill" role="status">Historical inspection</span>
+        </div>
+      </section>
+
+      <!-- 4. Contextual Analytics Workspace Rail -->
+      <aside id="analytics-rail" class="analytics-rail" aria-label="Market analytics and provenance">
+        <div class="rail-filter-bar" role="tablist" aria-label="Analytics section filter">
+          <button type="button" role="tab" aria-selected="true" data-rail-filter="all">All</button>
+          <button type="button" role="tab" aria-selected="false" data-rail-filter="range">Range</button>
+          <button type="button" role="tab" aria-selected="false" data-rail-filter="integrity">Integrity</button>
+          <button type="button" role="tab" aria-selected="false" data-rail-filter="provenance">Provenance</button>
+          <button type="button" role="tab" aria-selected="false" data-rail-filter="ops">Context</button>
+        </div>
+
+        <div class="rail-sections">
+          <!-- Smart Range Intelligence -->
+          <section class="rail-section" data-section="range" aria-labelledby="range-title">
+            <div class="section-head">
+              <div>
+                <p class="section-eyebrow">Smart Range Intelligence</p>
+                <h2 id="range-title">Range &amp; Risk Analysis</h2>
+              </div>
+              <div class="section-actions">
+                <button type="button" id="analyze-view" class="mini-btn">Analyze view</button>
+                <button type="button" id="sample-range" class="mini-btn">Sample range</button>
+                <button type="button" id="clear-range" class="mini-btn" disabled>Clear</button>
+                <button type="button" id="export-range" class="mini-btn" disabled>Export JSON</button>
+              </div>
+            </div>
+            <p id="range-bounds" class="meta-copy"></p>
+            <div class="metric-grid-3">
+              <div class="metric-cell" title="Last closed eligible close divided by first closed eligible close minus 1">
+                <span class="metric-label">Endpoint return</span>
+                <strong id="range-return" class="tabular">—</strong>
+              </div>
+              <div class="metric-cell" title="Unannualized sample standard deviation of consecutive log-close changes">
+                <span class="metric-label">Volatility / bar</span>
+                <strong id="range-volatility" class="tabular">—</strong>
+              </div>
+              <div class="metric-cell" title="Maximum close-to-peak drawdown across closed eligible bars">
+                <span class="metric-label">Max drawdown</span>
+                <strong id="range-drawdown" class="tabular">—</strong>
+              </div>
+            </div>
+            <div class="stat-row tabular">
+              <span>Min low <b id="range-low">—</b></span>
+              <span>Max high <b id="range-high">—</b></span>
+              <span>Mean close <b id="range-mean">—</b></span>
+            </div>
+            <p id="range-samples" class="meta-copy"></p>
+            <p id="range-warnings" class="warning-copy" role="status"></p>
+            <p id="range-comparison" class="comparison-copy" role="status"></p>
+          </section>
+
+          <!-- Market Data Integrity Lens -->
+          <section class="rail-section" data-section="integrity" aria-labelledby="integrity-title">
+            <div class="section-head">
+              <div>
+                <p class="section-eyebrow">Market Data Integrity Lens</p>
+                <h2 id="integrity-title">Completeness &amp; Recovery</h2>
+              </div>
+              <span id="integrity-status" class="integrity-badge" role="status"></span>
+            </div>
+            <div class="metric-grid-2">
+              <div class="metric-cell">
+                <span class="metric-label">Observed coverage</span>
+                <strong id="observed-coverage" class="tabular">—</strong>
+                <small id="coverage-count" class="tabular"></small>
+              </div>
+              <div class="metric-cell">
+                <span class="metric-label">Authoritative coverage</span>
+                <strong id="authoritative-coverage" class="tabular">—</strong>
+                <small>Closed, complete bars</small>
+              </div>
+            </div>
+            <div class="integrity-controls">
+              <label class="inline-field" for="market-schedule">Schedule
+                <select id="market-schedule" class="compact-select">
+                  <option value="continuous">Continuous</option>
+                  <option value="unknown">Unknown</option>
+                </select>
+              </label>
+              <button type="button" id="repair-gap" class="mini-btn accent">Repair sample gap</button>
+            </div>
+            <p id="coverage-window" class="meta-copy tabular"></p>
+            <p id="integrity-sources" class="meta-copy"></p>
+            <p id="integrity-warnings" class="warning-copy" role="status"></p>
+            <ul id="integrity-gaps" class="gap-list" aria-label="Integrity annotations"></ul>
+          </section>
+
+          <!-- Candle Provenance Inspector -->
+          <section id="provenance-panel" class="rail-section" data-section="provenance" aria-labelledby="provenance-title">
+            <div class="section-head">
+              <div>
+                <p class="section-eyebrow">Candle Provenance Inspector</p>
+                <h2 id="provenance-title">Per-Bar Attribution</h2>
+              </div>
+              <div class="section-actions">
+                <button type="button" id="step-prev" class="mini-btn" aria-label="Previous candle">Prev candle</button>
+                <button type="button" id="step-next" class="mini-btn" aria-label="Next candle">Next candle</button>
+                <button type="button" id="step-clear" class="mini-btn" disabled>Clear focus</button>
+              </div>
+            </div>
+            <div id="provenance-readout" class="provenance-cells" aria-live="polite">
+              <div><span class="metric-label">Slot (UTC)</span><strong id="prov-time" class="tabular">Hover or step candles</strong></div>
+              <div><span class="metric-label">OHLC</span><strong id="prov-ohlc" class="tabular">—</strong></div>
+              <div><span class="metric-label">Origin &amp; Revision</span><strong id="prov-source">—</strong></div>
+              <div><span class="metric-label">Status &amp; Recovery</span><strong id="prov-status">—</strong></div>
+            </div>
+            <p id="prov-detail" class="meta-copy">Move the crosshair over the chart or step candles to verify origin, revision, and healing timestamps.</p>
+          </section>
+
+          <!-- Developer Context, Diagnostics & API Resource Monitor -->
+          <section id="diagnostics-panel" class="rail-section" data-section="ops" aria-labelledby="ops-title">
+            <div class="section-head">
+              <div>
+                <p class="section-eyebrow">Structured Context &amp; Telemetry</p>
+                <h2 id="ops-title">Diagnostics &amp; Context</h2>
+              </div>
+              <div class="section-actions">
+                <button type="button" id="toggle-diagnostics" class="mini-btn" aria-pressed="false">Diagnostics</button>
+                <button type="button" id="copy-agent" class="mini-btn">Copy JSON</button>
+                <button type="button" id="export-agent" class="mini-btn">Export Agent JSON</button>
+                <button type="button" id="refresh-resources" class="mini-btn">Check Gateway Quota</button>
+              </div>
+            </div>
+
+            <div class="ops-stack">
+              <div class="ops-item">
+                <span class="metric-label">Structured Market Context (Read-Only Schema)</span>
+                <p id="agent-readout" class="meta-copy tabular"></p>
+                <details id="agent-json-details" class="json-drawer">
+                  <summary>Inspect formatted JSON snapshot</summary>
+                  <pre id="agent-json-preview" class="code-block"></pre>
+                </details>
+              </div>
+              <div class="ops-item">
+                <span class="metric-label">Performance Diagnostics (Opt-In)</span>
+                <p id="diagnostics-readout" class="meta-copy tabular">Disabled. Enable Diagnostics to measure frame duration, update-to-paint latency, and drawn candle count.</p>
+              </div>
+              <div class="ops-item">
+                <span class="metric-label">API Resource Monitor (Local Process vs. Provider)</span>
+                <p id="resource-readout" class="meta-copy tabular">Click Check Gateway Quota or connect BTC/USD to inspect local process REST budget and active streams.</p>
+              </div>
+            </div>
+          </section>
+        </div>
+      </aside>
+    </div>
+
+    <!-- 5. System Status & Data Attribution Bar -->
+    <footer class="system-footer">
+      <div class="footer-left">
+        <span>Drag to pan · Ctrl/⌘ + wheel to zoom · Touch drag or pinch · Esc clears focus</span>
+      </div>
+      <div class="footer-right">
+        <a href="https://twelvedata.com/" target="_blank" rel="noopener noreferrer">Data provided by Twelve Data</a>
+        <span aria-hidden="true">·</span>
+        <span>Independent hackathon project (no endorsement implied)</span>
+      </div>
+    </footer>
   </main>
   <script type="module" src="/demo/main.ts"></script>
 </body>

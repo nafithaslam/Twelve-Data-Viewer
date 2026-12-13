@@ -47,9 +47,9 @@ For a classic script, load sdk/pulsechart.iife.js and call PulseChart.createChar
 
 ## Public operations
 
-| Operation | Behavior |
+| Export / Import / Theme | Behavior |
 |---|---|
-| createChart(container, options) | Owns an independent core, Canvas renderer, interaction controller and analytics services. Options include symbol, timeframe, storage/correction limits, padding, schedule and wheel behavior. |
+| createChart(container, options) | Owns an independent core, Canvas renderer, interaction controller and analytics services. Options include symbol, timeframe, storage/correction limits, padding, schedule, diagnostics and `theme` (`'light'` default or `'dark'`). |
 | loadHistory(candles, context?) | Replaces history after validation and clears the prior range selection. Closed candles need aligned Unix millisecond starts, valid OHLC, source history and provisional false. |
 | reconcile(candles, context?) | Merges authoritative closed bars, retaining unrelated provisional bars and selected timestamps. |
 | push(priceEvent, context?) | Applies an event-time-aware live price and returns updated, duplicate, ambiguous or reconcile. No volume is inferred. |
@@ -71,6 +71,7 @@ For a classic script, load sdk/pulsechart.iife.js and call PulseChart.createChar
 | subscribeRange(listener), clearRange() | Observes or clears selection/analysis. |
 | exportRangeJSON(options?) | Returns a versioned immutable-in-time JSON string. Requires a selection. |
 | inspected(), inspectAt(time), stepInspection(dir), subscribeInspect(listener) | Reads, moves, steps (-1/1), or observes per-candle/annotation provenance inspection. |
+| theme(), setTheme(mode) | Reads or switches Canvas rendering theme (`'light'` or `'dark'`) without resetting history, connections, viewport, or selection. |
 | diagnostics(), setDiagnostics(enabled), subscribeDiagnostics(listener) | Opt-in render telemetry (frame counts, median/p95 frame ms, update-to-paint ms, drawn vs visible counts). |
 | agentSnapshot(options?), exportAgentJSON(options?) | Bounded, frozen, JSON-safe read-only summary (`AgentChartSnapshot`) without raw full-series arrays or credentials. |
 | connectData(options?) | Owns a browser gateway session. It accepts a gateway URL, not provider credentials. |

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ChartEngine, PriceScale, IntegrityLens, type Candle } from '../src/index';
 import { chartLayout, alignStroke, nearestCandle, priceTicks, timeTicks, utcLabel } from '../src/rendering/chart-layout';
-import { paintBase, paintOverlay, paintIntegrity, type RenderSnapshot } from '../src/rendering/canvas-painter';
+import { paintBase, paintOverlay, paintIntegrity, resolveTheme, LIGHT_THEME, DARK_THEME, type RenderSnapshot } from '../src/rendering/canvas-painter';
 import { FrameScheduler, type FrameClock } from '../src/rendering/frame-scheduler';
 
 function manualClock() {
@@ -91,5 +91,12 @@ describe('Canvas painting', () => {
     expect(drawn).toBe(2000);
     const rects = calls.filter(c => c.name === 'fillRect').length;
     expect(rects).toBeLessThan(800);
+  });
+  it('resolves Twelve Data light and dark chart themes and rejects unsupported modes', () => {
+    expect(resolveTheme('light')).toBe(LIGHT_THEME);
+    expect(resolveTheme('dark')).toBe(DARK_THEME);
+    expect(LIGHT_THEME.background).toBe('#ffffff');
+    expect(LIGHT_THEME.up).toBe('#16a34a');
+    expect(() => resolveTheme('neon' as 'light')).toThrow(RangeError);
   });
 });

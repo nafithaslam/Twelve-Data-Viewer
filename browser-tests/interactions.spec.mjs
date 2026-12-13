@@ -32,6 +32,12 @@ test('mouse drag pans, wheel anchors to cursor, and plain wheel remains availabl
   const zoomed = await state(handle);
   expect(zoomed.viewport.time.to - zoomed.viewport.time.from).toBeLessThan(1200000);
   expect(zoomed.viewport.time.from + x / width * (zoomed.viewport.time.to - zoomed.viewport.time.from)).toBeCloseTo(beforeAnchor, 3);
+  await expect.poll(async () => {
+    const settled = await state(handle);
+    return settled.viewport.time.from + x / width * (settled.viewport.time.to - settled.viewport.time.from);
+  }).toBeCloseTo(beforeAnchor, 3);
+  const settledSpan = await page.waitForTimeout(260).then(async () => { const s = await state(handle); return s.viewport.time.to - s.viewport.time.from; });
+  expect(settledSpan).toBeLessThan(zoomed.viewport.time.to - zoomed.viewport.time.from);
   await cleanup(handle);
 });
 

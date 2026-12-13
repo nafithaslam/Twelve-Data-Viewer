@@ -11,7 +11,7 @@ test('integrity panel explains sample gaps, unknown schedules and actual sample 
     const x = 16 + 26 / 62 * (width - 110), y = 42 + (height - 76) * 0.55;
     return [...canvas.getContext('2d').getImageData(Math.floor(x * ratio), Math.floor(y * ratio), 1, 1).data];
   });
-  expect(amberPixel.slice(0, 3)).not.toEqual([13, 22, 36]);
+  expect(amberPixel.slice(0, 3)).not.toEqual([255, 255, 255]);
   await page.screenshot({ path: testInfo.outputPath('phase-6-suspected-gap.png'), fullPage: true });
   await page.locator('#market-schedule').selectOption('unknown');
   await expect(page.locator('#observed-coverage')).toHaveText('Unavailable');

@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PulseChart IIFE multiple-instance example</title><link rel="stylesheet" href="./style.css"></head><body>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Twelve Data Viewer · IIFE multiple-instance example</title><link rel="stylesheet" href="./style.css"></head><body>
 <h1>IIFE with multiple instances</h1><p>The classic script exposes the public PulseChart API. Series and instance state stay inside each chart. All observations are synthetic.</p><div class="columns"><div id="first" class="chart"></div><div id="second" class="chart"></div></div><button id="update-second">Update second chart</button><button id="destroy-first">Destroy first chart</button><button id="destroy-all">Destroy all</button><p id="result" role="status">Two independent charts ready.</p>
 <script src="../sdk/pulsechart.iife.js"></script><script>
 (() => {

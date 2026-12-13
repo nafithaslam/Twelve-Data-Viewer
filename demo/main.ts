@@ -1,10 +1,16 @@
-import { createChart, TimeframeEngine, type Candle, type Timeframe, type DataSession, type InspectedCandle } from '../src/index';
+import { createChart, TimeframeEngine, type Candle, type Timeframe, type DataSession, type InspectedCandle, type ChartThemeMode } from '../src/index';
 import './style.css';
 import type { RangeMetric, RangeMetricName } from '../src/index';
 
 const container = document.querySelector<HTMLElement>('#chart');
 if (!container) throw new Error('Chart container missing');
-const chart = createChart(container, { symbol: 'SAMPLE', timeframe: '1min', schedule: { kind: 'continuous' } });
+
+const savedTheme = ((): ChartThemeMode => {
+  try { return localStorage.getItem('tdv-theme') === 'dark' ? 'dark' : 'light'; } catch { return 'light'; }
+})();
+document.documentElement.dataset.theme = savedTheme;
+
+const chart = createChart(container, { symbol: 'SAMPLE', timeframe: '1min', schedule: { kind: 'continuous' }, theme: savedTheme });
 
 // Explicit synthetic graphics fixture. These values are not market observations.
 const start = Date.UTC(2026, 11, 13, 10, 0);
@@ -24,17 +30,61 @@ chart.setViewport({ from: start + 30 * 60000, to: start + 92 * 60000 });
 const abort = new AbortController();
 let data: DataSession | null = null;
 let offData = (): void => {};
+let copyTimer: ReturnType<typeof setTimeout> | null = null;
 const feedStatus = document.querySelector<HTMLElement>('#feed-status');
 const status = document.querySelector('#view-status');
 const text = (selector: string, value: string): void => { const node = document.querySelector(selector); if (node) node.textContent = value; };
 const date = (time: number): string => new Date(time).toISOString().replace('T', ' ').slice(0, 19) + ' UTC';
 const formatPrice = (value: number): string => value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: Math.abs(value) < 1 ? 6 : 2 });
 
+function applyTheme(mode: ChartThemeMode): void {
+  document.documentElement.dataset.theme = mode;
+  chart.setTheme(mode);
+  const toggle = document.querySelector<HTMLButtonElement>('#theme-toggle');
+  if (toggle) toggle.setAttribute('aria-pressed', String(mode === 'dark'));
+  text('#theme-label', mode === 'dark' ? 'Light' : 'Dark');
+  try { localStorage.setItem('tdv-theme', mode); } catch { /* ignore storage errors */ }
+}
+applyTheme(savedTheme);
+
+function updateOverview(): void {
+  const snap = chart.agentSnapshot();
+  const latest = snap.series.latestVisible;
+  text('#instrument-symbol', snap.symbol);
+  if (!latest) {
+    text('#overview-close', '—');
+    text('#overview-change', '—');
+    const changeEl = document.querySelector<HTMLElement>('#overview-change');
+    if (changeEl) changeEl.dataset.direction = 'flat';
+    text('#overview-ohlc', '—');
+    text('#overview-updated', 'No visible bars');
+    return;
+  }
+  text('#overview-close', formatPrice(latest.close));
+  text('#overview-ohlc', `O ${formatPrice(latest.open)} · H ${formatPrice(latest.high)} · L ${formatPrice(latest.low)} · C ${formatPrice(latest.close)}`);
+  text('#overview-updated', `${latest.provisional ? 'Provisional' : 'Closed'} · ${date(latest.time)}`);
+
+  const first = chart.state().size > 0 ? chart.provenanceAt(latest.time) : null;
+  const baselineOpen = latest.open;
+  const delta = latest.close - baselineOpen;
+  const pct = baselineOpen > 0 ? (delta / baselineOpen) * 100 : null;
+  const dir = delta > 0 ? 'up' : delta < 0 ? 'down' : 'flat';
+  const arrow = dir === 'up' ? '▲ ' : dir === 'down' ? '▼ ' : '';
+  const sign = delta > 0 ? '+' : '';
+  const changeEl = document.querySelector<HTMLElement>('#overview-change');
+  if (changeEl) changeEl.dataset.direction = dir;
+  text('#overview-change', pct !== null ? `${arrow}${sign}${formatPrice(delta)} (${sign}${pct.toFixed(2)}%)` : `${arrow}${sign}${formatPrice(delta)}`);
+  if (first?.recoveredAt) text('#overview-updated', `Recovered · ${date(latest.time)}`);
+}
+
 let agentFrame: number | null = null;
 function updateAgentSummary(): void {
   agentFrame = null;
   const agent = chart.agentSnapshot();
   text('#agent-readout', `Schema v${agent.schemaVersion} · ${agent.series.size} retained / ${agent.series.visibleCount} visible · Actions: ${agent.actions.join(', ') || 'none'}`);
+  const details = document.querySelector<HTMLDetailsElement>('#agent-json-details');
+  if (details?.open) text('#agent-json-preview', JSON.stringify(agent, null, 2));
+  updateOverview();
 }
 function queueAgentSummary(): void { if (agentFrame === null) agentFrame = requestAnimationFrame(updateAgentSummary); }
 
@@ -130,14 +180,14 @@ function updateProvenance(event: InspectedCandle): void {
     text('#prov-ohlc', '—');
     text('#prov-source', '—');
     text('#prov-status', '—');
-    text('#prov-detail', 'Move the crosshair over the chart or use Prev/Next candle for keyboard-accessible per-candle provenance and gap details.');
+    text('#prov-detail', 'Move the crosshair over the chart or step candles to verify origin, revision, and healing timestamps.');
   }
 }
 const offInspect = chart.subscribeInspect(updateProvenance);
 queueAgentSummary();
 
 const offDiagnostics = chart.subscribeDiagnostics(stats => {
-  text('#diagnostics-readout', stats.enabled ? `Frames ${stats.frameCount} (base ${stats.basePaintCount}, overlay ${stats.overlayPaintCount}) · Last ${stats.lastFrameMs}ms · Median ${stats.medianFrameMs}ms · P95 ${stats.p95FrameMs}ms · Update→Paint ${stats.lastUpdateToPaintMs}ms · Drawn ${stats.lastDrawnCandles}/${stats.visibleCandles} visible` : 'Disabled. Enable Diagnostics to measure frame times, update-to-paint latency, and drawn candle counts.');
+  text('#diagnostics-readout', stats.enabled ? `Frames ${stats.frameCount} (base ${stats.basePaintCount}, overlay ${stats.overlayPaintCount}) · Last ${stats.lastFrameMs}ms · Median ${stats.medianFrameMs}ms · P95 ${stats.p95FrameMs}ms · Update→Paint ${stats.lastUpdateToPaintMs}ms · Drawn ${stats.lastDrawnCandles}/${stats.visibleCandles} visible` : 'Disabled. Enable Diagnostics to measure frame duration, update-to-paint latency, and drawn candle count.');
 });
 
 async function refreshGatewayResources(): Promise<void> {
@@ -151,6 +201,131 @@ async function refreshGatewayResources(): Promise<void> {
   }
 }
 
+function setModeUI(mode: 'pan' | 'inspect' | 'range'): void {
+  chart.setInteractionMode(mode);
+  document.querySelector('#mode-pan')?.setAttribute('aria-pressed', String(mode === 'pan'));
+  document.querySelector('#inspect')?.setAttribute('aria-pressed', String(mode === 'inspect'));
+  document.querySelector('#range-mode')?.setAttribute('aria-pressed', String(mode === 'range'));
+}
+
+function switchDataSource(live: boolean): void {
+  const button = document.querySelector<HTMLButtonElement>('#connect-live');
+  const select = document.querySelector<HTMLSelectElement>('#instrument-select');
+  const name = document.querySelector('#instrument-name');
+  const fixture = document.querySelector<HTMLElement>('#fixture-label');
+  if (!live && data) {
+    offData(); data.destroy(); data = null;
+    chart.reset('SAMPLE', '1min');
+    chart.setMarketSchedule({ kind: 'continuous' });
+    chart.loadHistory(sampleHistory, { provider: 'synthetic' });
+    chart.push({ time: start + 90 * 60000 + 1000, price: prior + 0.45 }, { provider: 'synthetic' });
+    chart.setViewport({ from: start + 30 * 60000, to: start + 92 * 60000 });
+    if (button) { button.textContent = 'Connect BTC/USD'; button.dataset.connected = 'false'; }
+    if (select) select.value = 'SAMPLE';
+    if (name) name.textContent = 'Sample price series';
+    if (fixture) { fixture.textContent = 'Synthetic fixture'; fixture.dataset.source = 'synthetic'; }
+    if (feedStatus) { feedStatus.textContent = 'Sample mode'; feedStatus.dataset.phase = 'sample'; }
+    text('#interval-label', '1min candles · UTC');
+    for (const other of document.querySelectorAll<HTMLButtonElement>('[data-timeframe]')) other.setAttribute('aria-pressed', String(other.dataset.timeframe === '1min'));
+  } else if (live && !data) {
+    chart.reset('BTC/USD');
+    chart.setMarketSchedule({ kind: 'continuous' });
+    data = chart.connectData();
+    const update = (): void => {
+      if (!feedStatus || !data) return;
+      const state = data.state();
+      feedStatus.dataset.phase = state.phase;
+      feedStatus.textContent = `${state.phase}${state.code ? ` (${state.code})` : ''}${state.reason ? ` · ${state.reason}` : ''}${state.recovery === 'partial' ? ' · coverage unresolved' : ''}`;
+    };
+    offData = data.subscribe(update); update();
+    if (button) { button.textContent = 'Return to sample'; button.dataset.connected = 'true'; }
+    if (select) select.value = 'BTC/USD';
+    if (name) name.textContent = 'Bitcoin / US Dollar';
+    if (fixture) { fixture.textContent = 'Twelve Data'; fixture.dataset.source = 'live'; }
+    void refreshGatewayResources();
+  }
+  const schedule = document.querySelector<HTMLSelectElement>('#market-schedule');
+  if (schedule) schedule.value = 'continuous';
+  queueIntegrity();
+  queueAgentSummary();
+  const sampleButton = document.querySelector<HTMLButtonElement>('#sample-range');
+  if (sampleButton) sampleButton.disabled = data !== null;
+}
+
+document.querySelector('#theme-toggle')?.addEventListener('click', () => {
+  applyTheme(chart.theme() === 'light' ? 'dark' : 'light');
+}, { signal: abort.signal });
+
+document.querySelector('#instrument-select')?.addEventListener('change', event => {
+  const select = event.currentTarget as HTMLSelectElement;
+  switchDataSource(select.value === 'BTC/USD');
+}, { signal: abort.signal });
+
+document.querySelector('#connect-live')?.addEventListener('click', () => {
+  switchDataSource(data === null);
+}, { signal: abort.signal });
+
+document.querySelector('#mode-pan')?.addEventListener('click', () => setModeUI('pan'), { signal: abort.signal });
+document.querySelector('#inspect')?.addEventListener('click', () => {
+  setModeUI(document.querySelector('#inspect')?.getAttribute('aria-pressed') === 'true' ? 'pan' : 'inspect');
+}, { signal: abort.signal });
+document.querySelector('#range-mode')?.addEventListener('click', () => {
+  setModeUI(document.querySelector('#range-mode')?.getAttribute('aria-pressed') === 'true' ? 'pan' : 'range');
+}, { signal: abort.signal });
+
+document.querySelector('#reset-view')?.addEventListener('click', () => {
+  if (data) chart.followLive(true);
+  else chart.setViewport({ from: start + 30 * 60000, to: start + 92 * 60000 });
+}, { signal: abort.signal });
+
+document.querySelector('#toggle-sidebar')?.addEventListener('click', event => {
+  const button = event.currentTarget as HTMLButtonElement;
+  const grid = document.querySelector('#workspace-grid');
+  const collapsed = !(grid?.classList.contains('sidebar-collapsed') ?? false);
+  grid?.classList.toggle('sidebar-collapsed', collapsed);
+  button.setAttribute('aria-pressed', String(collapsed));
+}, { signal: abort.signal });
+
+document.querySelector('#fullscreen-toggle')?.addEventListener('click', async event => {
+  const button = event.currentTarget as HTMLButtonElement;
+  const workspace = document.querySelector<HTMLElement>('#chart-workspace');
+  if (!workspace || typeof workspace.requestFullscreen !== 'function') return;
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await workspace.requestFullscreen();
+    button.setAttribute('aria-pressed', String(Boolean(document.fullscreenElement)));
+  } catch { /* ignore fullscreen rejection */ }
+}, { signal: abort.signal });
+
+for (const tab of document.querySelectorAll<HTMLButtonElement>('[data-rail-filter]')) {
+  tab.addEventListener('click', () => {
+    const filter = tab.dataset.railFilter ?? 'all';
+    for (const other of document.querySelectorAll<HTMLButtonElement>('[data-rail-filter]')) {
+      other.setAttribute('aria-selected', String(other === tab));
+    }
+    for (const section of document.querySelectorAll<HTMLElement>('.rail-section')) {
+      section.classList.toggle('is-hidden', filter !== 'all' && section.dataset.section !== filter);
+    }
+  }, { signal: abort.signal });
+}
+
+document.querySelector('#agent-json-details')?.addEventListener('toggle', event => {
+  const details = event.currentTarget as HTMLDetailsElement;
+  if (details.open) text('#agent-json-preview', chart.exportAgentJSON());
+}, { signal: abort.signal });
+
+document.querySelector('#copy-agent')?.addEventListener('click', async event => {
+  const button = event.currentTarget as HTMLButtonElement;
+  try {
+    await navigator.clipboard?.writeText(chart.exportAgentJSON());
+    button.textContent = 'Copied';
+    if (copyTimer) clearTimeout(copyTimer);
+    copyTimer = setTimeout(() => { button.textContent = 'Copy JSON'; copyTimer = null; }, 1600);
+  } catch {
+    button.textContent = 'Copy unavailable';
+  }
+}, { signal: abort.signal });
+
 document.querySelector('#step-prev')?.addEventListener('click', () => chart.stepInspection(-1), { signal: abort.signal });
 document.querySelector('#step-next')?.addEventListener('click', () => chart.stepInspection(1), { signal: abort.signal });
 document.querySelector('#step-clear')?.addEventListener('click', () => chart.inspectAt(null), { signal: abort.signal });
@@ -162,20 +337,16 @@ document.querySelector('#toggle-diagnostics')?.addEventListener('click', event =
 }, { signal: abort.signal });
 document.querySelector('#export-agent')?.addEventListener('click', () => {
   const url = URL.createObjectURL(new Blob([chart.exportAgentJSON()], { type: 'application/json' }));
-  const link = document.createElement('a'); link.href = url; link.download = 'pulsechart-agent-snapshot.json'; link.click(); queueMicrotask(() => URL.revokeObjectURL(url));
+  const link = document.createElement('a'); link.href = url; link.download = 'twelvedata-viewer-context.json'; link.click(); queueMicrotask(() => URL.revokeObjectURL(url));
 }, { signal: abort.signal });
 document.querySelector('#refresh-resources')?.addEventListener('click', () => { void refreshGatewayResources(); }, { signal: abort.signal });
 
-document.querySelector('#range-mode')?.addEventListener('click', event => {
-  const button = event.currentTarget as HTMLButtonElement, active = button.getAttribute('aria-pressed') !== 'true'; button.setAttribute('aria-pressed', String(active));
-  document.querySelector('#inspect')?.setAttribute('aria-pressed', 'false'); chart.setInteractionMode(active ? 'range' : 'pan');
-}, { signal: abort.signal });
 document.querySelector('#analyze-view')?.addEventListener('click', () => chart.selectRange(chart.state().viewport.time), { signal: abort.signal });
 document.querySelector('#sample-range')?.addEventListener('click', () => { if (!data) chart.selectRange({ from: start + 50 * 60000, to: start + 63 * 60000 }); }, { signal: abort.signal });
 document.querySelector('#clear-range')?.addEventListener('click', () => chart.clearRange(), { signal: abort.signal });
 document.querySelector('#export-range')?.addEventListener('click', () => {
   const url = URL.createObjectURL(new Blob([chart.exportRangeJSON()], { type: 'application/json' }));
-  const link = document.createElement('a'); link.href = url; link.download = 'pulsechart-range.json'; link.click(); queueMicrotask(() => URL.revokeObjectURL(url));
+  const link = document.createElement('a'); link.href = url; link.download = 'twelvedata-viewer-range.json'; link.click(); queueMicrotask(() => URL.revokeObjectURL(url));
 }, { signal: abort.signal });
 document.querySelector('#market-schedule')?.addEventListener('change', event => { const select = event.currentTarget as HTMLSelectElement; chart.setMarketSchedule({ kind: select.value === 'continuous' ? 'continuous' : 'unknown' }); }, { signal: abort.signal });
 document.querySelector('#repair-gap')?.addEventListener('click', async event => {
@@ -194,49 +365,17 @@ for (const button of document.querySelectorAll<HTMLButtonElement>('[data-timefra
   }
   const active = chart.state().timeframe;
   for (const other of document.querySelectorAll<HTMLButtonElement>('[data-timeframe]')) other.setAttribute('aria-pressed', String(other.dataset.timeframe === active));
-  const interval = document.querySelector('#interval-label'); if (interval) interval.textContent = `${active} candles · UTC`;
-}, { signal: abort.signal });
-
-document.querySelector('#connect-live')?.addEventListener('click', event => {
-  const button = event.currentTarget as HTMLButtonElement;
-  const name = document.querySelector('#instrument-name'), fixture = document.querySelector('#fixture-label');
-  if (data) {
-    offData(); data.destroy(); data = null; chart.reset('SAMPLE', '1min'); chart.setMarketSchedule({ kind: 'continuous' }); chart.loadHistory(sampleHistory, { provider: 'synthetic' });
-    chart.push({ time: start + 90 * 60000 + 1000, price: prior + 0.45 }, { provider: 'synthetic' });
-    chart.setViewport({ from: start + 30 * 60000, to: start + 92 * 60000 });
-    button.textContent = 'Connect BTC/USD'; if (name) name.textContent = 'Sample price series'; if (fixture) fixture.textContent = 'Synthetic fixture';
-    if (feedStatus) { feedStatus.textContent = 'Sample mode'; feedStatus.dataset.phase = 'sample'; }
-    const interval = document.querySelector('#interval-label'); if (interval) interval.textContent = '1min candles · UTC';
-    for (const other of document.querySelectorAll<HTMLButtonElement>('[data-timeframe]')) other.setAttribute('aria-pressed', String(other.dataset.timeframe === '1min'));
-  } else {
-    chart.reset('BTC/USD'); chart.setMarketSchedule({ kind: 'continuous' }); data = chart.connectData();
-    const update = (): void => {
-      if (!feedStatus || !data) return;
-      const state = data.state();
-      feedStatus.dataset.phase = state.phase;
-      feedStatus.textContent = `${state.phase}${state.code ? ` (${state.code})` : ''}${state.reason ? ` · ${state.reason}` : ''}${state.recovery === 'partial' ? ' · coverage unresolved' : ''}`;
-    };
-    offData = data.subscribe(update); update(); button.textContent = 'Return to sample';
-    if (name) name.textContent = 'Bitcoin / US Dollar'; if (fixture) fixture.textContent = 'Twelve Data';
-    void refreshGatewayResources();
-  }
-  const schedule = document.querySelector<HTMLSelectElement>('#market-schedule'); if (schedule) schedule.value = 'continuous'; queueIntegrity();
-  const sampleButton = document.querySelector<HTMLButtonElement>('#sample-range'); if (sampleButton) sampleButton.disabled = data !== null;
+  text('#interval-label', `${active} candles · UTC`);
 }, { signal: abort.signal });
 
 document.querySelector('#zoom-in')?.addEventListener('click', () => chart.zoom(0.8), { signal: abort.signal });
 document.querySelector('#zoom-out')?.addEventListener('click', () => chart.zoom(1.25), { signal: abort.signal });
 document.querySelector('#follow')?.addEventListener('click', () => chart.followLive(), { signal: abort.signal });
-document.querySelector('#inspect')?.addEventListener('click', event => {
-  const button = event.currentTarget as HTMLButtonElement;
-  const inspect = button.getAttribute('aria-pressed') !== 'true';
-  button.setAttribute('aria-pressed', String(inspect)); chart.setInteractionMode(inspect ? 'inspect' : 'pan');
-  document.querySelector('#range-mode')?.setAttribute('aria-pressed', 'false');
-}, { signal: abort.signal });
 
 window.addEventListener('pagehide', () => {
   if (integrityFrame !== null) cancelAnimationFrame(integrityFrame);
   if (rangeFrame !== null) cancelAnimationFrame(rangeFrame);
   if (agentFrame !== null) cancelAnimationFrame(agentFrame);
+  if (copyTimer) clearTimeout(copyTimer);
   offDiagnostics(); offInspect(); offRange(); offIntegrity(); offData(); unsubscribe(); abort.abort(); chart.destroy();
 }, { once: true });

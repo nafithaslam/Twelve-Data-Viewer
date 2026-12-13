@@ -1,11 +1,12 @@
-# PulseChart Demo Script (Evaluator Walkthrough)
+# Twelve Data Viewer Demo Script (Evaluator Walkthrough)
 
 ## Offline / Synthetic Demo (`npm run dev` or `npm run preview`)
 
-1. **Architecture & Public SDK (`index.html`, `src/index.ts`):**
-   - Point out the synthetic fixture badge (`Synthetic fixture`) and clean Canvas 2D rendering with dual layers (base candles/axes vs. overlay crosshair/range).
-   - Move the pointer across candles: show smooth crosshair tracking without base canvas repaints, and notice the **Candle Provenance Inspector** updating UTC time, OHLC, `synthetic / manual`, and revision.
-   - Click **Prev candle** / **Next candle** to demonstrate keyboard/nonvisual candle-by-candle provenance inspection.
+1. **Architecture & Twelve Data Brand Theme (`index.html`, `src/index.ts`):**
+   - Point out the **Twelve Data Viewer** chart-first workspace (`#1D1D1F` Graphite, `#2469F0` Ocean Blue, `#F7F8FA` Silver, `#16A34A` / `#DC3545` candles) and synthetic fixture indicator (`Synthetic fixture`), with dual-layer Canvas 2D rendering.
+   - Toggle the header **Dark / Light** theme button (`#theme-toggle`) to confirm Canvas and UI re-theme instantaneously without resetting data, viewport, or selections.
+   - Move the pointer across candles: show crosshair tracking without base canvas repaints, and watch the **Candle Provenance Inspector** update UTC time, OHLC, `synthetic / manual`, and revision.
+   - Click **Prev candle** / **Next candle** for keyboard-accessible per-candle provenance stepping.
 2. **Market Data Integrity Lens:**
    - Observe `2 suspected slots` and amber bands on the chart where two minute bars were deliberately withheld from the synthetic fixture.
    - Switch **Trading schedule** to `Unknown`: coverage percentages switch to `Unavailable` and labels change to `Unexplained interval` (no misleading percentages).
