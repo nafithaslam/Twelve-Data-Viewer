@@ -3,9 +3,23 @@ import { TimeframeEngine } from '../core/timeframe-engine';
 import { PriceScale, TimeScale } from '../core/scales';
 import { EventEmitter } from '../core/event-emitter';
 import { chartLayout, nearestCandle } from './chart-layout';
-import { paintBase, paintOverlay, resolveTheme, type ChartTheme, type ChartThemeMode, type PointerPosition, type RenderSnapshot } from './canvas-painter';
+import {
+  DEFAULT_RENDER_SETTINGS,
+  paintBase,
+  paintOverlay,
+  resolveTheme,
+  type ChartRenderSettings,
+  type ChartTheme,
+  type ChartThemeMode,
+  type DraftDrawing,
+  type PointerPosition,
+  type RenderSnapshot,
+} from './canvas-painter';
 import { FrameScheduler, type FrameClock } from './frame-scheduler';
 import type { CandleProvenance, IntegrityAnnotation, IntegritySnapshot } from '../analytics/integrity-lens';
+import { isValidChartType, transformBars, type ChartType } from '../analytics/chart-types';
+import { computeIndicators, validateIndicatorConfig, type ComputedIndicator, type IndicatorConfig } from '../analytics/indicators';
+import type { ChartDrawing } from '../analytics/drawings';
 import type { Candle, Range } from '../core/types';
 
 export interface RenderDiagnostics {
@@ -31,8 +45,13 @@ export interface RendererOptions {
   readonly autoResize?: boolean;
   readonly diagnostics?: boolean;
   readonly theme?: ChartThemeMode;
+  readonly chartType?: ChartType;
+  readonly indicators?: readonly IndicatorConfig[];
+  readonly settings?: Partial<ChartRenderSettings>;
   readonly integrity?: () => IntegritySnapshot;
   readonly selection?: () => Range | null;
+  readonly drawings?: () => readonly ChartDrawing[];
+  readonly selectedDrawingId?: () => string | null;
   readonly onInspect?: (event: InspectEvent) => void;
 }
 export class CanvasRenderer {
@@ -65,11 +84,23 @@ export class CanvasRenderer {
   #onInspect: ((event: InspectEvent) => void) | undefined;
   #themeMode: ChartThemeMode;
   #theme: ChartTheme;
+  #settings: ChartRenderSettings;
+  #indicators: readonly IndicatorConfig[] = [];
+  #computedIndicators: readonly ComputedIndicator[] = [];
+  #draftDrawing: DraftDrawing | null = null;
+
   constructor(container: HTMLElement, private readonly engine: ChartEngine, options: RendererOptions = {}) {
     this.#diagEnabled = options.diagnostics === true;
     this.#onInspect = options.onInspect;
     this.#themeMode = options.theme ?? 'light';
     this.#theme = resolveTheme(this.#themeMode);
+    const initialChartType = options.chartType ?? options.settings?.chartType ?? 'candlestick';
+    if (!isValidChartType(initialChartType)) throw new RangeError('Invalid chart type');
+    this.#settings = Object.freeze({ ...DEFAULT_RENDER_SETTINGS, ...options.settings, chartType: initialChartType });
+    if (options.indicators) {
+      for (const item of options.indicators) validateIndicatorConfig(item);
+      this.#indicators = Object.freeze([...options.indicators]);
+    }
     this.#root = document.createElement('div');
     this.#root.className = 'pulsechart-surface';
     Object.assign(this.#root.style, { position: 'relative', width: '100%', height: '100%', overflow: 'hidden' });
@@ -86,14 +117,46 @@ export class CanvasRenderer {
     this.#baseContext = base; this.#overlayContext = overlay;
     this.#scheduler = new FrameScheduler(options.clock ?? { request: callback => requestAnimationFrame(callback), cancel: id => cancelAnimationFrame(id) }, layers => {
       const start = this.#diagEnabled ? performance.now() : 0;
-      const layout = chartLayout(this.#width, this.#height);
+      const layout = chartLayout(this.#width, this.#height, this.#hasOscillator());
       const baseRedrawn = layers.has('base') || !this.#snapshot;
       if (baseRedrawn) {
         const state = this.engine.state();
-        this.#snapshot = { bars: this.engine.visible(), time: state.viewport.time, price: state.viewport.price, duration: TimeframeEngine.duration(state.timeframe), symbol: state.symbol, timeframe: state.timeframe, ...(options.integrity ? { integrity: options.integrity() } : {}) };
+        const bounds = this.engine.seriesBounds();
+        const allStored = bounds ? this.engine.candlesInRange(bounds) : [];
+        const visibleRaw = this.engine.visible();
+        const transformedVisible = transformBars(visibleRaw, this.#settings.chartType);
+        const transformedAll = this.#indicators.length > 0 && this.#settings.chartType === 'heikin-ashi'
+          ? transformBars(allStored, 'heikin-ashi').bars
+          : allStored;
+        this.#computedIndicators = this.#indicators.length > 0 ? computeIndicators(transformedAll, this.#indicators) : [];
+        const drawings = options.drawings ? options.drawings() : [];
+        const selectedDrawingId = options.selectedDrawingId ? options.selectedDrawingId() : null;
+        this.#snapshot = {
+          bars: transformedVisible.bars,
+          time: state.viewport.time,
+          price: state.viewport.price,
+          duration: TimeframeEngine.duration(state.timeframe),
+          symbol: state.symbol,
+          timeframe: state.timeframe,
+          chartType: this.#settings.chartType,
+          syntheticOhlc: transformedVisible.synthetic,
+          indicators: this.#computedIndicators,
+          drawings,
+          selectedDrawingId,
+          settings: this.#settings,
+          ...(options.integrity ? { integrity: options.integrity() } : {}),
+        };
         this.#lastDrawnCandles = paintBase(this.#baseContext, layout, this.#snapshot, this.#ratio, this.#theme);
       }
-      const overlaySnapshot = { ...this.#snapshot!, ...(options.selection ? { selection: options.selection() } : {}) };
+      const drawings = options.drawings ? options.drawings() : this.#snapshot?.drawings ?? [];
+      const selectedDrawingId = options.selectedDrawingId ? options.selectedDrawingId() : null;
+      const overlaySnapshot: RenderSnapshot = {
+        ...this.#snapshot!,
+        drawings,
+        selectedDrawingId,
+        draftDrawing: this.#draftDrawing,
+        ...(options.selection ? { selection: options.selection() } : {}),
+      };
       paintOverlay(this.#overlayContext, layout, overlaySnapshot, this.#pointer, this.#ratio, this.#theme);
       this.#emitInspect(overlaySnapshot, layout);
       if (this.#diagEnabled) {
@@ -123,13 +186,18 @@ export class CanvasRenderer {
     this.#onResize();
     this.#scheduler.invalidate('base');
   }
+
+  #hasOscillator(): boolean {
+    return this.#indicators.some(ind => ind.visible && (ind.kind === 'rsi' || ind.kind === 'macd'));
+  }
+
   #emitInspect(snapshot: RenderSnapshot, l: ReturnType<typeof chartLayout>): void {
     if (!this.#onInspect) return;
     let candle: Readonly<Candle> | null = null;
     let provenance: CandleProvenance | null = null;
     let annotation: IntegrityAnnotation | null = null;
     let at: number | null = null;
-    if (this.#pointer && l.plotWidth >= 30 && l.plotHeight >= 30 && this.#pointer.x >= l.left && this.#pointer.x <= l.left + l.plotWidth && this.#pointer.y >= l.top && this.#pointer.y <= l.top + l.plotHeight) {
+    if (this.#pointer && l.plotWidth >= 30 && l.mainPlotHeight >= 30 && this.#pointer.x >= l.left && this.#pointer.x <= l.left + l.plotWidth && this.#pointer.y >= l.top && this.#pointer.y <= l.top + l.plotHeight) {
       const time = new TimeScale(snapshot.time, l.plotWidth).toTime(this.#pointer.x - l.left);
       if (time !== null) {
         at = time;
@@ -143,6 +211,45 @@ export class CanvasRenderer {
     this.#lastInspectKey = key;
     this.#onInspect(Object.freeze({ candle, provenance, annotation, at }));
   }
+
+  chartType(): ChartType { return this.#settings.chartType; }
+  setChartType(chartType: ChartType): void {
+    if (this.#destroyed) return;
+    if (!isValidChartType(chartType)) throw new RangeError('Invalid chart type');
+    if (this.#settings.chartType === chartType) return;
+    this.#settings = Object.freeze({ ...this.#settings, chartType });
+    this.#scheduler.invalidate('base');
+  }
+
+  indicators(): readonly IndicatorConfig[] { return this.#indicators; }
+  computedIndicators(): readonly ComputedIndicator[] { return this.#computedIndicators; }
+  setIndicators(configs: readonly IndicatorConfig[]): void {
+    if (this.#destroyed) return;
+    for (const cfg of configs) validateIndicatorConfig(cfg);
+    const hadOsc = this.#hasOscillator();
+    this.#indicators = Object.freeze([...configs]);
+    const hasOsc = this.#hasOscillator();
+    if (hadOsc !== hasOsc && this.#width > 0 && this.#height > 0) {
+      const l = chartLayout(this.#width, this.#height, hasOsc);
+      this.engine.resize(l.plotWidth, l.mainPlotHeight);
+    }
+    this.#scheduler.invalidate('base');
+  }
+
+  renderSettings(): ChartRenderSettings { return this.#settings; }
+  setRenderSettings(partial: Partial<ChartRenderSettings>): void {
+    if (this.#destroyed) return;
+    if (partial.chartType !== undefined && !isValidChartType(partial.chartType)) throw new RangeError('Invalid chart type');
+    this.#settings = Object.freeze({ ...this.#settings, ...partial });
+    this.#scheduler.invalidate('base');
+  }
+
+  setDraftDrawing(draft: DraftDrawing | null): void {
+    if (this.#destroyed) return;
+    this.#draftDrawing = draft ? Object.freeze({ ...draft, points: Object.freeze([...draft.points]) }) : null;
+    this.#scheduler.invalidate('overlay');
+  }
+
   setDiagnostics(enabled: boolean): void {
     if (this.#destroyed) return;
     this.#diagEnabled = Boolean(enabled);
@@ -172,15 +279,15 @@ export class CanvasRenderer {
   setCrosshairAtTime(time: number | null): void {
     if (this.#destroyed) return;
     if (time === null) { this.setCrosshair(null); return; }
-    const l = chartLayout(this.#width, this.#height);
+    const l = this.layout;
     const state = this.engine.state();
     const duration = TimeframeEngine.duration(state.timeframe);
     const x = new TimeScale(state.viewport.time, l.plotWidth).toX(time + duration / 2);
     const bars = this.engine.candlesInRange({ from: time, to: time + duration });
     const close = bars[0]?.close ?? state.viewport.price?.from;
-    const y = close !== undefined ? new PriceScale(state.viewport.price, l.plotHeight).toY(close) : l.plotHeight / 2;
+    const y = close !== undefined ? new PriceScale(state.viewport.price, l.mainPlotHeight).toY(close) : l.mainPlotHeight / 2;
     if (x === null || y === null) { this.setCrosshair(null); return; }
-    this.setCrosshair({ x: l.left + Math.max(0, Math.min(l.plotWidth, x)), y: l.top + Math.max(0, Math.min(l.plotHeight, y)) });
+    this.setCrosshair({ x: l.left + Math.max(0, Math.min(l.plotWidth, x)), y: l.top + Math.max(0, Math.min(l.mainPlotHeight, y)) });
   }
   #watchResolution(): void {
     this.#resolution?.removeEventListener('change', this.#onResolution);
@@ -193,7 +300,7 @@ export class CanvasRenderer {
     const rect = this.#root.getBoundingClientRect(); this.resize(rect.width, rect.height);
   };
   get surface(): HTMLElement { return this.#root; }
-  get layout() { return chartLayout(this.#width, this.#height); }
+  get layout() { return chartLayout(this.#width, this.#height, this.#hasOscillator()); }
   theme(): ChartThemeMode { return this.#themeMode; }
   setTheme(mode: ChartThemeMode): void {
     if (this.#destroyed) return;
@@ -203,6 +310,7 @@ export class CanvasRenderer {
     this.#theme = next;
     this.#scheduler.invalidate('base');
   }
+  invalidateBase(): void { this.#scheduler.invalidate('base'); }
   invalidateIntegrity(): void { this.#scheduler.invalidate('base'); }
   invalidateOverlay(): void { this.#scheduler.invalidate('overlay'); }
   setCrosshair(pointer: PointerPosition | null): void {
@@ -212,9 +320,8 @@ export class CanvasRenderer {
   }
   resize(width: number, height: number, pixelRatio = window.devicePixelRatio || 1): void {
     if (this.#destroyed) return;
-    const layout = chartLayout(width, height);
+    const layout = chartLayout(width, height, this.#hasOscillator());
     if (!Number.isFinite(pixelRatio) || pixelRatio <= 0) throw new RangeError('Invalid pixel ratio');
-    // Two surfaces, approximately 32M total backing pixels, at most 8192 per dimension.
     const ratio = Math.min(pixelRatio, 4, 8192 / Math.max(1, width), 8192 / Math.max(1, height), Math.sqrt(16000000 / Math.max(1, width * height)));
     if (this.#width === width && this.#height === height && this.#ratio === ratio) return;
     this.#width = width; this.#height = height; this.#ratio = ratio;
@@ -223,7 +330,7 @@ export class CanvasRenderer {
       canvas.width = Math.round(width * ratio); canvas.height = Math.round(height * ratio);
     }
     this.#baseContext.setTransform(ratio, 0, 0, ratio, 0, 0); this.#overlayContext.setTransform(ratio, 0, 0, ratio, 0, 0);
-    this.#pointer = null; this.engine.resize(layout.plotWidth, layout.plotHeight); this.#scheduler.invalidate('base');
+    this.#pointer = null; this.engine.resize(layout.plotWidth, layout.mainPlotHeight); this.#scheduler.invalidate('base');
   }
   destroy(): void {
     if (this.#destroyed) return;
@@ -234,5 +341,6 @@ export class CanvasRenderer {
     this.#root.remove();
     this.#base.width = this.#base.height = this.#overlay.width = this.#overlay.height = 0;
     this.#snapshot = null; this.#pointer = null; this.#frameTimes = []; this.#lastInspectKey = ''; this.#onInspect = undefined;
+    this.#indicators = []; this.#computedIndicators = []; this.#draftDrawing = null;
   }
 }

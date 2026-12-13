@@ -3,9 +3,12 @@ export { PulseChart, createChart, type ChartOptions, type HistoryContext, type I
 export { IntegrityLens, type MarketSchedule, type IntegritySnapshot, type IntegrityAnnotation, type CandleProvenance, type ObservationContext } from './analytics/integrity-lens';
 export * from './analytics/range-intelligence';
 export * from './analytics/agent-context';
+export * from './analytics/chart-types';
+export * from './analytics/indicators';
+export * from './analytics/drawings';
 export type { InteractionMode, WheelZoom } from './interaction/interaction-controller';
 export type { RenderDiagnostics } from './rendering/canvas-renderer';
-export { LIGHT_THEME, DARK_THEME, type ChartTheme, type ChartThemeMode } from './rendering/canvas-painter';
+export { LIGHT_THEME, DARK_THEME, DEFAULT_RENDER_SETTINGS, type ChartRenderSettings, type ChartTheme, type ChartThemeMode } from './rendering/canvas-painter';
 export { DataSession, type DataSessionOptions, type DataSessionState } from './data/data-session';
 export * from './core/types';
 export * from './core/chart-engine';

@@ -34,7 +34,19 @@ Inject environment variables via your orchestrator/secret manager (never bake in
 - **Per-process REST cap:** `TWELVE_DATA_REST_PER_MINUTE` enforces an in-memory rolling window per process; it does not coordinate across multiple instances.
 - **Public authentication:** The built-in gateway uses origin checks and symbol allowlists rather than end-user login. Place an auth proxy or signed token gate in front of `/api/*` for multi-tenant public deployments.
 
-## 4. Container Build, Health & Rollback
+## 4. Deploy on Render (Blueprint or Docker Web Service)
+
+This repository includes [render.yaml](file:///e:/PROJECTS/Twelve%20Data%20Viewer/render.yaml) and [Dockerfile](file:///e:/PROJECTS/Twelve%20Data%20Viewer/Dockerfile) preconfigured for Render:
+
+- **Runtime & port binding:** `server/main.ts` reads Render's injected `PORT` (falling back to `PULSE_GATEWAY_PORT` / `8787`), binds `0.0.0.0` in production, and automatically trusts `RENDER_EXTERNAL_URL` for same-origin REST and WebSocket requests.
+- **Health check:** Render probes `GET /api/health`.
+- **Blueprint steps:**
+  1. Ensure your target branch (`antigravity-development` or merged `main`) is pushed to GitHub.
+  2. In the [Render Dashboard](https://dashboard.render.com/blueprint/new), connect the repository (`nafithaslam/Twelve-Data-Viewer`) and select the branch.
+  3. Provide your private `TWELVE_DATA_API_KEY` when prompted (`sync: false` keeps it out of Git).
+  4. Wait for the Docker build (`npm ci`, `npm run build`, `npm run build:gateway`) and `/api/health` green status.
+
+## 5. Manual Container Build, Health & Rollback
 
 ```sh
 docker build -t pulsechart:0.1.0 .

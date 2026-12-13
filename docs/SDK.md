@@ -72,8 +72,13 @@ For a classic script, load sdk/pulsechart.iife.js and call PulseChart.createChar
 | exportRangeJSON(options?) | Returns a versioned immutable-in-time JSON string. Requires a selection. |
 | inspected(), inspectAt(time), stepInspection(dir), subscribeInspect(listener) | Reads, moves, steps (-1/1), or observes per-candle/annotation provenance inspection. |
 | theme(), setTheme(mode) | Reads or switches Canvas rendering theme (`'light'` or `'dark'`) without resetting history, connections, viewport, or selection. |
+| chartType(), setChartType(type) | Switches presentation (`'candlestick' \| 'hollow' \| 'ohlc' \| 'line' \| 'area' \| 'baseline' \| 'heikin-ashi'`) without refetching or mutating stored market series. |
+| indicators(), computedIndicators(), setIndicators(configs) | Configures deterministic zero-look-ahead technical indicators (`sma`, `ema`, `bollinger`, feed-dependent `volume`, synchronized `rsi` / `macd` panes). |
+| renderSettings(), setRenderSettings(partial) | Controls grid, crosshair, price line, axis labels, and custom bullish/bearish candle colors without resetting chart state. |
+| setDrawingTool(), addDrawing(), removeDrawing(), removeSelectedDrawing(), clearDrawings(), undoDrawing(), redoDrawing(), setDrawingsMagnet(), setDrawingsLocked(), setDrawingsHidden(), drawingsState(), subscribeDrawings() | Manages symbol-scoped domain-coordinate (`{ time, price }`) annotations with bounded undo/redo history and hit-testing. |
 | diagnostics(), setDiagnostics(enabled), subscribeDiagnostics(listener) | Opt-in render telemetry (frame counts, median/p95 frame ms, update-to-paint ms, drawn vs visible counts). |
-| agentSnapshot(options?), exportAgentJSON(options?) | Bounded, frozen, JSON-safe read-only summary (`AgentChartSnapshot`) without raw full-series arrays or credentials. |
+| getMarketContext(options?), exportMarketContextJSON(options?) | Primary structured, immutable `MarketContext` (`metadata`, `marketState`, `chartContext`, `rangeIntelligence`, `integrity`, `recentProvenance`, `actions`) without raw full-series arrays or credentials. (`agentSnapshot` / `exportAgentJSON` are aliases.) |
+| getVisibleRange(), getChartState(), getDataIntegrity(), getRangeAnalytics(), setInstrumentMetadata() | Read-only convenience getters and optional caller-supplied instrument metadata (`name`, `assetCategory`, `exchange`, `currency`). |
 | connectData(options?) | Owns a browser gateway session. It accepts a gateway URL, not provider credentials. |
 | destroy() | Idempotently disposes session, input, renderer, analytics, subscriptions, captures, frames and data. |
 

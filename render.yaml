@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: twelve-data-viewer
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: free
+    autoDeploy: false
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: TWELVE_DATA_API_KEY
+        sync: false
+      - key: TWELVE_DATA_SYMBOLS
+        value: BTC/USD
+      - key: TWELVE_DATA_REST_PER_MINUTE
+        value: "8"

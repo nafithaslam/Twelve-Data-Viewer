@@ -4,16 +4,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Twelve Data Viewer — Real-time market visualization and intelligence</title>
-  <meta name="description" content="Twelve Data Viewer: real-time market visualization and intelligence built on a zero-dependency Canvas 2D charting engine. Independent Twelve Data hackathon project.">
+  <meta name="description" content="Twelve Data Viewer: professional financial charting workspace powered by Twelve Data. Independent hackathon project built on a custom Canvas 2D engine.">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231D1D1F'/%3E%3Crect x='7' y='15' width='4' height='10' rx='1' fill='%232469F0'/%3E%3Crect x='14' y='9' width='4' height='16' rx='1' fill='%2316A34A'/%3E%3Crect x='21' y='6' width='4' height='19' rx='1' fill='%23FFFFFF'/%3E%3C/svg%3E">
 </head>
 <body>
-  <main class="app-shell">
-    <!-- 1. Global Application Header -->
+  <main id="tv-shell" class="tv-shell">
+    <!-- A. Global Application Header -->
     <header class="global-header">
       <div class="brand-cluster">
         <a class="brand" href="/" aria-label="Twelve Data Viewer home">
-          <svg class="brand-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <svg class="brand-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <rect width="24" height="24" rx="5" fill="#1D1D1F"/>
             <rect x="5" y="11" width="3" height="8" rx="0.75" fill="#2469F0"/>
             <rect x="10.5" y="7" width="3" height="12" rx="0.75" fill="#16A34A"/>
@@ -29,7 +29,7 @@
 
       <div class="header-controls">
         <label class="sr-only" for="instrument-select">Instrument source</label>
-        <select id="instrument-select" class="compact-select" aria-label="Instrument source" title="Switch between synthetic sample and Twelve Data gateway feed">
+        <select id="instrument-select" class="compact-select" aria-label="Instrument source" title="Switch between synthetic fixture and live Twelve Data gateway feed">
           <option value="SAMPLE">SAMPLE · Synthetic Fixture</option>
           <option value="BTC/USD">BTC/USD · Twelve Data Gateway</option>
         </select>
@@ -38,8 +38,8 @@
 
         <a class="header-link" href="/examples/" title="SDK integration examples">SDK Examples</a>
 
-        <button id="theme-toggle" class="icon-text-btn" type="button" aria-pressed="false" title="Toggle light/dark theme">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <button id="theme-toggle" class="icon-text-btn" type="button" aria-pressed="false" title="Toggle light/dark workspace theme">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
             <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
           </svg>
           <span id="theme-label">Dark</span>
@@ -47,98 +47,293 @@
       </div>
     </header>
 
-    <!-- 2. Instrument Overview Bar -->
-    <section class="instrument-bar" aria-label="Instrument overview">
-      <div class="instrument-identity">
-        <div class="instrument-title-row">
-          <h1 id="instrument-name">Sample price series</h1>
-          <span id="instrument-symbol" class="symbol-code">SAMPLE</span>
-          <span id="fixture-label" class="source-tag" data-source="synthetic">Synthetic fixture</span>
+    <!-- B. Top Chart Configuration Toolbar -->
+    <nav class="top-toolbar" aria-label="Chart controls">
+      <div class="toolbar-scroll">
+        <div class="toolbar-group">
+          <button type="button" id="mobile-drawings-toggle" class="icon-btn mobile-only" aria-pressed="false" aria-label="Drawing tools" title="Toggle drawing tools panel">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/></svg>
+          </button>
+
+          <button type="button" id="symbol-search-btn" class="toolbar-btn search-trigger" title="Search instruments or manage watchlist">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+            <span id="toolbar-symbol-label">SAMPLE</span>
+          </button>
+
+          <span class="v-sep" aria-hidden="true"></span>
+
+          <div class="segmented" role="group" aria-label="Timeframe">
+            <button type="button" data-timeframe="1min" aria-pressed="true">1m</button>
+            <button type="button" data-timeframe="5min" aria-pressed="false">5m</button>
+            <button type="button" data-timeframe="15min" aria-pressed="false">15m</button>
+            <button type="button" data-timeframe="1h" aria-pressed="false">1h</button>
+          </div>
+
+          <span class="v-sep" aria-hidden="true"></span>
+
+          <label class="sr-only" for="chart-type-select">Chart type</label>
+          <select id="chart-type-select" class="compact-select toolbar-select" aria-label="Chart type" title="Select chart visualization style">
+            <option value="candlestick">Candles</option>
+            <option value="hollow">Hollow candles</option>
+            <option value="ohlc">OHLC bars</option>
+            <option value="line">Line</option>
+            <option value="area">Area</option>
+            <option value="baseline">Baseline</option>
+            <option value="heikin-ashi">Heikin-Ashi (Synthetic)</option>
+          </select>
+
+          <div class="popover-anchor">
+            <button type="button" id="indicators-btn" class="toolbar-btn" aria-expanded="false" aria-controls="indicators-popover" title="Configure technical indicators">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"/><path d="M17 7h4v4"/></svg>
+              <span>Indicators</span>
+              <span id="indicators-count" class="count-badge">0</span>
+            </button>
+            <div id="indicators-popover" class="popover-panel" hidden role="dialog" aria-label="Technical indicators">
+              <div class="popover-head">
+                <strong>Technical Indicators</strong>
+                <button type="button" id="close-indicators" class="mini-btn" aria-label="Close indicators">Done</button>
+              </div>
+              <div class="popover-body indicator-list">
+                <label class="ind-row">
+                  <input type="checkbox" data-ind-toggle="sma-20">
+                  <span class="ind-name">SMA</span>
+                  <input type="number" id="ind-sma-period" class="num-input" min="2" max="200" value="20" aria-label="SMA period">
+                </label>
+                <label class="ind-row">
+                  <input type="checkbox" data-ind-toggle="ema-9">
+                  <span class="ind-name">EMA</span>
+                  <input type="number" id="ind-ema-period" class="num-input" min="2" max="200" value="9" aria-label="EMA period">
+                </label>
+                <label class="ind-row">
+                  <input type="checkbox" data-ind-toggle="bb-20">
+                  <span class="ind-name">Bollinger (20, 2)</span>
+                  <span class="ind-tag">Overlay</span>
+                </label>
+                <label class="ind-row">
+                  <input type="checkbox" data-ind-toggle="volume">
+                  <span class="ind-name">Volume Histogram</span>
+                  <span class="ind-tag">Feed-dependent</span>
+                </label>
+                <label class="ind-row">
+                  <input type="checkbox" data-ind-toggle="rsi-14">
+                  <span class="ind-name">RSI</span>
+                  <input type="number" id="ind-rsi-period" class="num-input" min="2" max="100" value="14" aria-label="RSI period">
+                </label>
+                <label class="ind-row">
+                  <input type="checkbox" data-ind-toggle="macd-12-26-9">
+                  <span class="ind-name">MACD (12, 26, 9)</span>
+                  <span class="ind-tag">Pane</span>
+                </label>
+              </div>
+              <p class="popover-hint">Indicators recalculate on historical revisions and render zero look-ahead bias.</p>
+            </div>
+          </div>
+
+          <span class="v-sep" aria-hidden="true"></span>
+
+          <div class="segmented" role="group" aria-label="Interaction mode">
+            <button type="button" id="mode-pan" aria-pressed="true" title="Drag to pan horizontally">Pan</button>
+            <button type="button" id="inspect" aria-pressed="false" title="Inspect candles with crosshair without panning">Inspect</button>
+            <button type="button" id="range-mode" aria-pressed="false" title="Drag to select a range for financial risk analysis">Range</button>
+          </div>
         </div>
-        <div class="instrument-meta">
-          <span id="interval-label">1min candles · UTC</span>
-          <span aria-hidden="true">·</span>
-          <span id="overview-updated">Updated —</span>
+
+        <div class="toolbar-group">
+          <div class="icon-group" role="group" aria-label="Drawing undo and redo">
+            <button type="button" id="undo-drawing" class="icon-btn" aria-label="Undo drawing" title="Undo drawing (Ctrl+Z)" disabled>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5v0a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>
+            </button>
+            <button type="button" id="redo-drawing" class="icon-btn" aria-label="Redo drawing" title="Redo drawing (Ctrl+Y)" disabled>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5v0A5.5 5.5 0 0 0 9.5 20H13"/></svg>
+            </button>
+          </div>
+
+          <div class="icon-group" role="group" aria-label="Viewport navigation">
+            <button type="button" id="zoom-in" class="icon-btn" aria-label="Zoom in" title="Zoom in (+)">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35M11 8v6M8 11h6"/></svg>
+            </button>
+            <button type="button" id="zoom-out" class="icon-btn" aria-label="Zoom out" title="Zoom out (-)">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35M8 11h6"/></svg>
+            </button>
+            <button type="button" id="reset-view" class="icon-btn" aria-label="Reset view" title="Reset viewport to active window">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+            </button>
+          </div>
+
+          <button type="button" id="follow" class="toolbar-btn" title="Follow latest live candle (End)">Follow latest</button>
+
+          <div class="popover-anchor">
+            <button type="button" id="settings-btn" class="icon-btn" aria-expanded="false" aria-controls="settings-popover" aria-label="Chart settings" title="Chart visual settings">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            </button>
+            <div id="settings-popover" class="popover-panel popover-right" hidden role="dialog" aria-label="Chart settings">
+              <div class="popover-head">
+                <strong>Chart Settings</strong>
+                <button type="button" id="close-settings" class="mini-btn">Done</button>
+              </div>
+              <div class="popover-body settings-list">
+                <label class="set-row"><span>Show grid lines</span><input type="checkbox" id="set-grid" checked></label>
+                <label class="set-row"><span>Show crosshair</span><input type="checkbox" id="set-crosshair" checked></label>
+                <label class="set-row"><span>Show latest price line</span><input type="checkbox" id="set-priceline" checked></label>
+                <label class="set-row"><span>Show axis labels</span><input type="checkbox" id="set-axislabels" checked></label>
+                <label class="set-row"><span>Bullish candle colour</span><input type="color" id="set-up-color" value="#16a34a"></label>
+                <label class="set-row"><span>Bearish candle colour</span><input type="color" id="set-down-color" value="#dc3545"></label>
+                <div class="settings-footer">
+                  <button type="button" id="reset-settings" class="mini-btn">Restore defaults</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <button type="button" id="fullscreen-toggle" class="icon-btn" aria-pressed="false" aria-label="Toggle fullscreen" title="Toggle fullscreen chart workspace">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
+          </button>
+          <button type="button" id="toggle-sidebar" class="icon-btn desktop-only" aria-pressed="false" aria-label="Collapse analytics panel" title="Expand or collapse right sidebar">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M15 3v18"/></svg>
+          </button>
+          <button type="button" id="connect-live" class="primary-btn">Connect BTC/USD</button>
         </div>
       </div>
+    </nav>
 
-      <div class="instrument-quotes">
-        <div class="quote-primary">
-          <span class="quote-label">Last close</span>
-          <strong id="overview-close" class="tabular">—</strong>
-        </div>
-        <div class="quote-change">
-          <span class="quote-label">Latest bar change</span>
-          <strong id="overview-change" class="tabular" data-direction="flat">—</strong>
-        </div>
-        <div class="quote-ohlc">
-          <span class="quote-label">Latest bar OHLC</span>
-          <span id="overview-ohlc" class="tabular">—</span>
-        </div>
-      </div>
-    </section>
-
-    <!-- Main Workspace (Chart + Contextual Analytics Rail) -->
+    <!-- Main TradingView-Style Grid Body -->
     <div id="workspace-grid" class="workspace-grid">
-      <!-- 3. Main Charting Workspace -->
-      <section id="chart-workspace" class="chart-workspace" aria-label="Candlestick charting workspace">
-        <nav class="chart-toolbar" aria-label="Chart controls">
-          <div class="toolbar-group">
-            <div class="segmented" role="group" aria-label="Timeframe">
-              <button type="button" data-timeframe="1min" aria-pressed="true">1m</button>
-              <button type="button" data-timeframe="5min" aria-pressed="false">5m</button>
-              <button type="button" data-timeframe="15min" aria-pressed="false">15m</button>
-              <button type="button" data-timeframe="1h" aria-pressed="false">1h</button>
-            </div>
+      <!-- C. Left Vertical Drawing Toolbar -->
+      <aside id="drawing-toolbar" class="drawing-toolbar" aria-label="Drawing tools">
+        <div class="draw-group" role="group" aria-label="Primary drawing tools">
+          <button type="button" class="draw-btn" data-draw-tool="crosshair" aria-pressed="true" aria-label="Crosshair cursor" title="Crosshair & Pan (Esc)">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v18M3 12h18"/><circle cx="12" cy="12" r="2.2"/></svg>
+          </button>
+          <button type="button" class="draw-btn" data-draw-tool="trendline" aria-pressed="false" aria-label="Trendline" title="Trendline">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="5" cy="18" r="2"/><circle cx="19" cy="6" r="2"/><path d="M6.5 16.5l11-9"/></svg>
+          </button>
+          <button type="button" class="draw-btn" data-draw-tool="hline" aria-pressed="false" aria-label="Horizontal line" title="Horizontal line">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 12h18"/><circle cx="12" cy="12" r="2"/></svg>
+          </button>
+          <button type="button" class="draw-btn" data-draw-tool="vline" aria-pressed="false" aria-label="Vertical line" title="Vertical line">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v18"/><circle cx="12" cy="12" r="2"/></svg>
+          </button>
+          <button type="button" class="draw-btn" data-draw-tool="rectangle" aria-pressed="false" aria-label="Rectangle" title="Rectangle region">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="6" width="16" height="12" rx="1"/></svg>
+          </button>
+          <button type="button" class="draw-btn" data-draw-tool="fibonacci" aria-pressed="false" aria-label="Fibonacci retracement" title="Fibonacci retracement">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h16M4 10h16M4 14h16M4 18h16"/><circle cx="6" cy="18" r="1.5"/><circle cx="18" cy="6" r="1.5"/></svg>
+          </button>
+          <button type="button" class="draw-btn" data-draw-tool="measure" aria-pressed="false" aria-label="Price and time measure" title="Price &amp; Time Measure">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19L19 4M15 4h4v4M4 12v7h7"/></svg>
+          </button>
+          <button type="button" class="draw-btn" data-draw-tool="brush" aria-pressed="false" aria-label="Freehand brush" title="Freehand brush">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/></svg>
+          </button>
+          <button type="button" class="draw-btn" data-draw-tool="text" aria-pressed="false" aria-label="Text annotation" title="Text annotation">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7V4h16v3M9 20h6M12 4v16"/></svg>
+          </button>
+        </div>
 
-            <div class="segmented" role="group" aria-label="Interaction mode">
-              <button type="button" id="mode-pan" aria-pressed="true" title="Drag to pan horizontally">Pan</button>
-              <button type="button" id="inspect" aria-pressed="false" title="Inspect candles with crosshair without panning">Inspect</button>
-              <button type="button" id="range-mode" aria-pressed="false" title="Drag to select a range for financial risk analysis">Range</button>
+        <span class="h-sep" aria-hidden="true"></span>
+
+        <div class="draw-group" role="group" aria-label="Drawing utilities">
+          <button type="button" id="draw-magnet" class="draw-btn" aria-pressed="false" aria-label="Magnet snap" title="Magnet mode (snap to OHLC)">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 15v-5a6 6 0 0 1 12 0v5"/><path d="M6 15h3v4H6zM15 15h3v4h-3z"/></svg>
+          </button>
+          <button type="button" id="draw-lock" class="draw-btn" aria-pressed="false" aria-label="Lock drawings" title="Lock all drawings">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+          </button>
+          <button type="button" id="draw-hide" class="draw-btn" aria-pressed="false" aria-label="Hide drawings" title="Hide or show drawings">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+          </button>
+          <button type="button" id="draw-delete" class="draw-btn" aria-label="Delete selected drawing" title="Delete selected drawing (Del)" disabled>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>
+          </button>
+          <button type="button" id="draw-clear" class="draw-btn" aria-label="Clear drawings" title="Clear drawings for current symbol" disabled>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 6L6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+      </aside>
+
+      <!-- D. Central Chart Workspace -->
+      <section id="chart-workspace" class="chart-workspace" aria-label="Financial charting workspace">
+        <!-- Instrument Overview & OHLC Bar -->
+        <div class="instrument-bar" aria-label="Instrument overview">
+          <div class="instrument-identity">
+            <div class="instrument-title-row">
+              <h1 id="instrument-name">Sample price series</h1>
+              <span id="instrument-symbol" class="symbol-code">SAMPLE</span>
+              <span id="fixture-label" class="source-tag" data-source="synthetic">Synthetic fixture</span>
+              <span id="interval-label" class="meta-pill">1min candles · UTC</span>
+              <span id="overview-updated" class="meta-muted">Updated —</span>
             </div>
+            <div id="active-indicators-strip" class="indicator-chips" aria-label="Active technical indicators"></div>
           </div>
 
-          <div class="toolbar-group">
-            <div class="icon-group" role="group" aria-label="Viewport navigation">
-              <button type="button" id="zoom-in" class="icon-btn" aria-label="Zoom in" title="Zoom in (+)">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35M11 8v6M8 11h6"/></svg>
-              </button>
-              <button type="button" id="zoom-out" class="icon-btn" aria-label="Zoom out" title="Zoom out (-)">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35M8 11h6"/></svg>
-              </button>
-              <button type="button" id="reset-view" class="icon-btn" aria-label="Reset view" title="Reset viewport to current data window">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
-              </button>
+          <div class="instrument-quotes">
+            <div class="quote-primary">
+              <span class="quote-label">Last close</span>
+              <strong id="overview-close" class="tabular">—</strong>
             </div>
-
-            <button type="button" id="follow" class="toolbar-btn" title="Follow latest live candle (End)">Follow latest</button>
-            <button type="button" id="fullscreen-toggle" class="icon-btn" aria-pressed="false" aria-label="Toggle fullscreen" title="Toggle fullscreen chart workspace">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
-            </button>
-            <button type="button" id="toggle-sidebar" class="icon-btn desktop-only" aria-pressed="false" aria-label="Collapse analytics panel" title="Expand or collapse analytics rail">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M15 3v18"/></svg>
-            </button>
-            <button type="button" id="connect-live" class="primary-btn">Connect BTC/USD</button>
+            <div class="quote-change">
+              <span class="quote-label">Latest bar change</span>
+              <strong id="overview-change" class="tabular" data-direction="flat">—</strong>
+            </div>
+            <div class="quote-ohlc">
+              <span class="quote-label">Latest bar OHLC</span>
+              <span id="overview-ohlc" class="tabular">—</span>
+            </div>
           </div>
-        </nav>
+        </div>
 
-        <div id="chart" class="chart-stage"></div>
+        <div class="chart-stage-wrap">
+          <div id="chart" class="chart-stage"></div>
+          <!-- Non-blocking inline note dialog for Text drawing tool -->
+          <form id="text-note-popover" class="inline-note-form" hidden>
+            <label for="text-note-input" class="sr-only">Chart note text</label>
+            <input id="text-note-input" type="text" maxlength="64" placeholder="Enter annotation text...">
+            <button type="submit" class="mini-btn accent">Add</button>
+            <button type="button" id="text-note-cancel" class="mini-btn">Cancel</button>
+          </form>
+        </div>
 
+        <!-- F. Bottom Time-Range & Status Toolbar -->
+        <div class="bottom-toolbar" aria-label="Historical range and scale controls">
+          <div class="range-presets" role="group" aria-label="Visible time range presets">
+            <button type="button" class="range-btn" data-range-preset="all" aria-pressed="true">All</button>
+            <button type="button" class="range-btn" data-range-preset="1d">1D</button>
+            <button type="button" class="range-btn" data-range-preset="5d">5D</button>
+            <button type="button" class="range-btn" data-range-preset="1m">1M</button>
+            <button type="button" class="range-btn" data-range-preset="3m">3M</button>
+            <button type="button" class="range-btn" data-range-preset="6m">6M</button>
+            <button type="button" class="range-btn" data-range-preset="ytd">YTD</button>
+            <button type="button" class="range-btn" data-range-preset="1y">1Y</button>
+          </div>
+
+          <div class="bottom-right-controls">
+            <span class="tz-badge" title="All chart timestamps are UTC">UTC</span>
+            <button type="button" id="bottom-auto" class="mini-btn accent" aria-pressed="true" title="Auto-fit price axis">Auto</button>
+            <button type="button" id="bottom-live" class="mini-btn" title="Jump to latest bar">Go to Live</button>
+            <span id="view-status" class="view-pill" role="status">Historical inspection</span>
+          </div>
+        </div>
+
+        <!-- G. Compact Chart Legend & Attribution Dock -->
         <div class="chart-status-strip">
           <div class="legend-group">
             <span class="legend"><i class="swatch historical"></i> Historical</span>
             <span class="legend"><i class="swatch provisional"></i> Provisional</span>
             <span class="legend"><i class="swatch gap"></i> Gap / Unexplained</span>
             <span class="legend"><i class="swatch recovered"></i> Recovered</span>
+            <span id="drawings-count-label" class="meta-muted">0 drawings</span>
           </div>
-          <span id="view-status" class="view-pill" role="status">Historical inspection</span>
+          <div class="attribution-inline">
+            <a href="https://twelvedata.com/" target="_blank" rel="noopener noreferrer">Data provided by Twelve Data</a>
+          </div>
         </div>
       </section>
 
-      <!-- 4. Contextual Analytics Workspace Rail -->
-      <aside id="analytics-rail" class="analytics-rail" aria-label="Market analytics and provenance">
-        <div class="rail-filter-bar" role="tablist" aria-label="Analytics section filter">
+      <!-- E. Contextual Right Sidebar -->
+      <aside id="analytics-rail" class="analytics-rail" aria-label="Market watchlist, analytics and provenance">
+        <div class="rail-filter-bar" role="tablist" aria-label="Sidebar section filter">
           <button type="button" role="tab" aria-selected="true" data-rail-filter="all">All</button>
+          <button type="button" role="tab" aria-selected="false" data-rail-filter="watchlist">Watchlist</button>
           <button type="button" role="tab" aria-selected="false" data-rail-filter="range">Range</button>
           <button type="button" role="tab" aria-selected="false" data-rail-filter="integrity">Integrity</button>
           <button type="button" role="tab" aria-selected="false" data-rail-filter="provenance">Provenance</button>
@@ -146,6 +341,23 @@
         </div>
 
         <div class="rail-sections">
+          <!-- Watchlist & Search -->
+          <section class="rail-section" data-section="watchlist" aria-labelledby="watchlist-title">
+            <div class="section-head">
+              <div>
+                <p class="section-eyebrow">Instruments</p>
+                <h2 id="watchlist-title">Watchlist</h2>
+              </div>
+              <span id="gateway-symbols-hint" class="meta-muted">Shared gateway stream</span>
+            </div>
+            <form id="watchlist-add-form" class="watchlist-form">
+              <label for="watchlist-add-input" class="sr-only">Add symbol</label>
+              <input id="watchlist-add-input" class="compact-input" type="text" placeholder="Search or add symbol (e.g. ETH/USD)" maxlength="24" autocomplete="off">
+              <button type="submit" class="mini-btn accent">Add</button>
+            </form>
+            <ul id="watchlist-items" class="watchlist-list" aria-label="Watchlist instruments"></ul>
+          </section>
+
           <!-- Smart Range Intelligence -->
           <section class="rail-section" data-section="range" aria-labelledby="range-title">
             <div class="section-head">
@@ -280,18 +492,6 @@
         </div>
       </aside>
     </div>
-
-    <!-- 5. System Status & Data Attribution Bar -->
-    <footer class="system-footer">
-      <div class="footer-left">
-        <span>Drag to pan · Ctrl/⌘ + wheel to zoom · Touch drag or pinch · Esc clears focus</span>
-      </div>
-      <div class="footer-right">
-        <a href="https://twelvedata.com/" target="_blank" rel="noopener noreferrer">Data provided by Twelve Data</a>
-        <span aria-hidden="true">·</span>
-        <span>Independent hackathon project (no endorsement implied)</span>
-      </div>
-    </footer>
   </main>
   <script type="module" src="/demo/main.ts"></script>
 </body>

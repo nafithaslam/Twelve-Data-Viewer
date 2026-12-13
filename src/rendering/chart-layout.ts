@@ -7,22 +7,38 @@ export interface ChartLayout {
   readonly top: number;
   readonly plotWidth: number;
   readonly plotHeight: number;
+  readonly mainPlotHeight: number;
+  readonly oscTop: number | null;
+  readonly oscHeight: number;
 }
-export function chartLayout(width: number, height: number): Readonly<ChartLayout> {
+
+export function chartLayout(width: number, height: number, hasOscillator = false): Readonly<ChartLayout> {
   if (![width, height].every(n => Number.isFinite(n) && n >= 0)) throw new RangeError('Invalid layout');
-  const left = Math.min(16, width), top = Math.min(42, height);
-  return Object.freeze({ width, height, left, top, plotWidth: Math.max(0, width - left - 94), plotHeight: Math.max(0, height - top - 34) });
+  const left = Math.min(16, width);
+  const top = Math.min(42, height);
+  const plotWidth = Math.max(0, width - left - 94);
+  const plotHeight = Math.max(0, height - top - 34);
+  const oscActive = hasOscillator && plotHeight >= 150;
+  const oscHeight = oscActive ? Math.round(Math.min(116, Math.max(68, plotHeight * 0.25))) : 0;
+  const gap = oscActive ? 14 : 0;
+  const mainPlotHeight = Math.max(0, plotHeight - oscHeight - gap);
+  const oscTop = oscActive ? top + mainPlotHeight + gap : null;
+  return Object.freeze({ width, height, left, top, plotWidth, plotHeight, mainPlotHeight, oscTop, oscHeight });
 }
+
 export function alignStroke(position: number, ratio: number): number { return (Math.floor(position * ratio) + 0.5) / ratio; }
+
 export function priceLabel(price: number): string {
   if (price !== 0 && (Math.abs(price) >= 1e9 || Math.abs(price) < 0.0001)) return price.toExponential(3);
   return new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: Math.abs(price) < 1 ? 6 : 2 }).format(price);
 }
+
 export function utcLabel(time: number, full = false): string {
   const date = new Date(time);
   if (!Number.isFinite(date.getTime())) return 'Time unavailable';
   return full ? date.toISOString().replace('T', ' ').slice(0, 19) + ' UTC' : date.toISOString().slice(11, 16);
 }
+
 export function priceTicks(bounds: Range, count: number): readonly number[] {
   const span = bounds.to - bounds.from;
   if (!Number.isFinite(span) || span <= 0 || count < 2) return [];
@@ -35,6 +51,7 @@ export function priceTicks(bounds: Range, count: number): readonly number[] {
   for (let i = 0; i < 64; i++) { const value = first + i * step; if (value > bounds.to || !Number.isFinite(value)) break; result.push(value); }
   return result;
 }
+
 export function timeTicks(bounds: Range, count: number): readonly { readonly time: number; readonly label: string }[] {
   const span = bounds.to - bounds.from;
   if (!Number.isFinite(span) || span <= 0 || count < 1) return [];
@@ -52,6 +69,7 @@ export function timeTicks(bounds: Range, count: number): readonly { readonly tim
   }
   return result;
 }
+
 /** Nearest slot center. Never invent a candle in a gap. */
 export function nearestCandle(bars: readonly Candle[], time: number, duration: number): Candle | undefined {
   let lo = 0, hi = bars.length;

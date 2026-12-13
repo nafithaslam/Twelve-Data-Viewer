@@ -19,6 +19,20 @@ export interface GatewayOptions {
   readonly sdkDir?: string;
   readonly examplesDir?: string;
 }
+export function resolveServerConfig(env: NodeJS.ProcessEnv = process.env) {
+  const key = env.TWELVE_DATA_API_KEY?.trim() ?? '';
+  const host = env.PULSE_GATEWAY_HOST?.trim() || (env.PORT || env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1');
+  const port = Number(env.PORT ?? env.PULSE_GATEWAY_PORT ?? 8787);
+  const budget = Number(env.TWELVE_DATA_REST_PER_MINUTE ?? 8);
+  const symbols = (env.TWELVE_DATA_SYMBOLS ?? 'BTC/USD').split(',').map(symbol => symbol.trim()).filter(Boolean);
+  const allowedOrigins = [env.PULSE_ALLOWED_ORIGINS ?? '', env.RENDER_EXTERNAL_URL ?? '']
+    .join(',')
+    .split(',')
+    .map(origin => origin.trim())
+    .filter(Boolean);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid gateway port');
+  return { key, host, port, budget, symbols, allowedOrigins };
+}
 const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'SAMEORIGIN',

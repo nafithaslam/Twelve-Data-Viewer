@@ -2,6 +2,9 @@
     "name": "pulsechart",
     "version": "0.1.0",
     "description": "Portable financial charting SDK",
+    "engines": {
+        "node": ">=22.12.0"
+    },
     "scripts": {
         "dev": "vite",
         "typecheck": "tsc --noEmit && tsc -p tsconfig.core.json && tsc -p tsconfig.analytics.json",

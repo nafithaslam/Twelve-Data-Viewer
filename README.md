@@ -22,9 +22,11 @@ The [Market Data Integrity Lens](docs/INTEGRITY.md) shows record coverage, suspe
 
 ## Layer ownership
 
-`src/core` holds portable computation, `src/analytics` owns integrity, range calculations and structured agent context, `src/rendering` owns Canvas drawing, light/dark themes and scheduling, `src/interaction` owns input, `src/data` owns normalized contracts and browser transport, and `server` owns private provider networking. `src/chart.ts` owns browser lifecycle and `src/index.ts` is the public entry. The Twelve Data Viewer UI imports only that public entry. Verification scripts run separately from the SDK.
+`src/core` holds portable computation, `src/analytics` owns integrity, range calculations, structured market context, chart type transformations (`chart-types.ts`), technical indicators (`indicators.ts`), and domain-coordinate drawings (`drawings.ts`), `src/rendering` owns dual-Canvas rendering, light/dark themes, and scheduling, `src/interaction` owns pan/zoom/range/drawing input, `src/data` owns normalized contracts and browser transport, and `server` owns private provider networking. `src/chart.ts` owns browser lifecycle and `src/index.ts` is the public entry. The Twelve Data Viewer UI imports only that public entry. Verification scripts run separately from the SDK.
 
-## Range analysis and SDK distribution
+## Workspace features, range analysis & SDK distribution
+
+The TradingView-inspired **Twelve Data Viewer** workspace provides chart-type switching (`Candles`, `Hollow candles`, `OHLC bars`, `Line`, `Area`, `Baseline`, and synthetic `Heikin-Ashi`), modular indicators (`SMA`, `EMA`, `Bollinger Bands`, feed-dependent `Volume`, `RSI`, `MACD`), a left vertical domain-coordinate drawing toolbar (`Trendline`, `Horizontal Line`, `Vertical Line`, `Rectangle`, `Fibonacci`, `Price & Time Measure`, `Brush`, `Text`, Magnet, Lock, Hide, Undo/Redo), a compact multi-symbol Watchlist reusing shared gateway connections without fabricating missing quotes, quick time-range buttons, and chart visual settings.
 
 Use **Range** mode, **Analyze view** or **Sample range** to inspect return, volatility, close drawdown, prices and data-quality warnings. Repairing the sample gap demonstrates changed analytics with one prior summary. **Export JSON** preserves the original revision. See [range contracts](docs/RANGE_INTELLIGENCE.md).
 

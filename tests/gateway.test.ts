@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createGateway } from '../server/gateway';
+import { createGateway, resolveServerConfig } from '../server/gateway';
 import { ProviderStream } from '../server/provider-stream';
 import { WebSocket, WebSocketServer } from 'ws';
 import { once } from 'node:events';
@@ -62,5 +62,18 @@ describe('local gateway boundary', () => {
     expect(allowed.headers.get('x-content-type-options')).toBe('nosniff');
     const denied = await fetch(url, { headers: { Origin: 'https://evil.example.com' } });
     expect(denied.status).toBe(403);
+  });
+  it('resolves Render PORT, 0.0.0.0 bind host, and RENDER_EXTERNAL_URL origin', () => {
+    const cfg = resolveServerConfig({
+      TWELVE_DATA_API_KEY: 'test-key',
+      PORT: '10000',
+      RENDER_EXTERNAL_URL: 'https://twelve-data-viewer.onrender.com',
+      NODE_ENV: 'production',
+    });
+    expect(cfg).toMatchObject({
+      host: '0.0.0.0',
+      port: 10000,
+      allowedOrigins: ['https://twelve-data-viewer.onrender.com'],
+    });
   });
 });
