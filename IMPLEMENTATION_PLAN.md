@@ -1,6 +1,8 @@
-﻿# PulseChart implementation plan
+# PulseChart implementation plan
 
 Phases 0 through 8 complete. Stopped at the Phase 8 review boundary. Phase 9 onward unstarted. [Official brief](README.hackathon.md) · [Research](RESEARCH.md) · [Decisions](DECISIONS.md)
+
+Migration handover is in [HANDOVER.md](HANDOVER.md), cross-checked against code and retained evidence on 13 December 2026. The user's revised remaining sequence is Phase 9 testing/edge cases/performance, Phase 10 optional agent/provenance/diagnostics/resource monitoring, Phase 11 UI/docs/demo, Phase 12 production deployment, and Phase 13 final validation/submission. This supersedes the previous combined final Phase 12. No Phase 9 work was started by migration preparation. The recorded 198 Vitest and 46 browser passes remain the last executed baseline; documentation preparation did not rerun them. Git ignore checks passed for private environment, dependencies, builds, artifacts and transcripts; the safe .env.example remains included. Final Git recheck found source commit 765db62 dated 13 December 2026, created outside this preparation; only HANDOVER.md and edits to IMPLEMENTATION_PLAN.md/DECISIONS.md remain pending. Include these documentation changes in the migration. No commit or transfer was performed here.
 
 ## Phase 8 implementation and validation
 
@@ -113,10 +115,11 @@ Before each phase inspect requirements and current code, explain approach and tr
 | 6 | Integrity Lens. Exercise known closures, unknown schedule, unresolved and recovered slots and provenance. |
 | 7 | Smart Range Intelligence. Check the research fixture, independent arithmetic, warnings, revision JSON, selection stability and touch. |
 | 8 | ES module, IIFE and declarations. Exercise init, series/history, update, resize and destroy in TS, plain HTML, embedded and concurrent examples. |
-| 9 | Verify data hygiene, isolation, cleanup, performance and memory under sustained updates. Record environment and raw measurements. |
-| 10 | Only if mandatory gates pass, consider agent API, provenance inspector and diagnostics. Verify read-only access and overhead. |
-| 11 | Responsive review, API, architecture, decision history, research and Flutter mapping with shared replay fixtures. |
-| 12 | Clean build, package consumer tests, full regression, demo checks, secret review and complete transcript archive. |
+| 9 | Testing, edge cases and performance optimization. Verify data hygiene, isolation, cleanup, latency and memory under sustained updates. Record environment and raw measurements; profile before optimizing. |
+| 10 | Only if mandatory gates pass, consider Agent-Ready API, Candle Provenance Inspector, Live Performance Diagnostics and optional API Resource Monitor. Verify immutability, credential isolation, cleanup and overhead. |
+| 11 | Professional responsive UI, accessibility, API/architecture/Flutter documentation, usability checks and demo preparation. |
+| 12 | Production deployment after host/access/data-use decisions. Prepare TLS/WSS, secret injection, access controls, quota ownership, health, shutdown and rollback; verify actual deployed behavior. |
+| 13 | Final clean-machine build, installed-package checks, full regression, live demo, performance evidence, secret review, complete redacted transcripts and organizer-specific submission preparation/authorized submission. |
 
 ## Phase 5 Twelve Data integration requirements
 

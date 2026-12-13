@@ -1,6 +1,10 @@
-﻿# Decision record
+# Decision record
 
 Phase 0 decisions with subsequent implementation evidence. Research is in [RESEARCH.md](RESEARCH.md).
+
+## Migration boundary — 13 December 2026
+
+[HANDOVER.md](HANDOVER.md) records the code-checked Phase 8 state, public contracts, actual evidence, local/provider limits and remaining acceptance gaps. The user's revised sequence supersedes the old final phase numbering: Phase 9 testing/edge cases/performance, Phase 10 optional agent/provenance/diagnostics/resource monitoring, Phase 11 UI/docs/demo, Phase 12 production deployment, Phase 13 final validation/submission. Optional Phase 10 work remains conditional on mandatory stability. Migration preparation changes documentation only and does not begin Phase 9, commit, upload or deploy. Provider policies were checked against the official FAQ/streaming guide; account planLimit 610 remains a dated observation, separate from the local default eight-request budget. Git exclusion checks passed; the final Git recheck found source commit 765db62 created outside this preparation, with the three migration documentation files still pending inclusion in transfer. Prior validation numbers are retained as historical executed results rather than presented as rerun results.
 
 Phase 8 delivers explicit ES module and IIFE artifacts and declaration files, with independent portable subpaths. Vite library mode builds runtime artifacts and TypeScript emits declarations. Relative declaration imports, including directory-only specifiers, are finalized to explicit .js paths for NodeNext compatibility. Consumers were checked against an actual offline-installed tarball, not just workspace aliases. The SDK has no runtime npm dependencies; ws belongs to repository gateway development. Package files use an allowlist to exclude credentials, transcripts, server and test code. Keep the preview private and unpublished while license/publication and final validation remain pending. Both native HTML modules and classic-script IIFE integrations are executable, including embedded and independent multi-instance lifecycles. Artifact sizes are measured with Node gzip and are not rendering benchmarks.
 
